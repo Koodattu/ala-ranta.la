@@ -2171,22 +2171,28 @@ html[data-preferred-language="fi"] [data-project-description-lang="fi"] {
 }
 
 .background-summary-section {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.34fr) minmax(0, 1fr);
+  gap: 60px;
+  align-items: start;
   padding-top: 54px;
 }
 
-.background-summary-heading,
-.background-summary-content,
 .background-writeup-content {
   max-width: var(--narrow);
   margin-inline: auto;
 }
 
 .background-summary-heading {
-  margin-bottom: 24px;
+  max-width: 340px;
 }
 
 .background-summary-heading h2 {
   margin-bottom: 0;
+}
+
+.background-summary-content {
+  min-width: 0;
 }
 
 .background-summary {
@@ -2641,6 +2647,7 @@ html[data-preferred-language="fi"] .post-card .tag-list[data-language-block="fi"
   .project-detail-hero,
   .about-detail-hero,
   .about-hero,
+  .background-summary-section,
   .split-section {
     grid-template-columns: 1fr;
   }
@@ -2705,6 +2712,10 @@ html[data-preferred-language="fi"] .post-card .tag-list[data-language-block="fi"
 
   .sticky-heading {
     position: static;
+  }
+
+  .background-summary-section {
+    gap: 28px;
   }
 
   .focus-grid,
@@ -2946,6 +2957,7 @@ html[data-preferred-language="fi"] .post-card .tag-list[data-language-block="fi"
   }
 
   .background-summary-section {
+    gap: 22px;
     padding-top: 42px;
   }
 
