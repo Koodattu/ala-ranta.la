@@ -1,7 +1,6 @@
 ---
 import { render } from "astro:content";
 import DetailBackNav from "./DetailBackNav.astro";
-import TechTag from "./TechTag.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import {
   backgroundLocales,
@@ -52,12 +51,11 @@ const backgroundCopy = {
     backToAbout: "Back to about",
     navigationLabel: "Background navigation",
     backgroundEyebrow: "Background",
+    summaryTitle: "Summary",
     workTitle: "Role",
     educationTitle: "Studies",
-    writeupEyebrow: "Writeup",
-    workWriteupTitle: "Notes from the role",
-    educationWriteupTitle: "Notes from the studies",
-    metaLabelSuffix: "background summary",
+    periodTitle: "Period",
+    detailsTitle: "Selected details",
   },
   fi: {
     categories: {
@@ -68,12 +66,11 @@ const backgroundCopy = {
     backToAbout: "Takaisin tietoa-sivulle",
     navigationLabel: "Taustanavigaatio",
     backgroundEyebrow: "Tausta",
+    summaryTitle: "Yhteenveto",
     workTitle: "Rooli",
     educationTitle: "Opinnot",
-    writeupEyebrow: "Kirjoitus",
-    workWriteupTitle: "Muistiinpanoja roolista",
-    educationWriteupTitle: "Muistiinpanoja opinnoista",
-    metaLabelSuffix: "taustan yhteenveto",
+    periodTitle: "Aika",
+    detailsTitle: "Keskeiset tiedot",
   },
 };
 
@@ -106,17 +103,9 @@ const schema = {
           {renderedEntries.map(({ locale, entry: localizedEntry }) => (
             <p data-language-block={locale}>{localizedEntry.data.summary}</p>
           ))}
-          {renderedEntries.map(({ locale, entry: localizedEntry }) => (
-            <div data-language-block={locale}>
-              <ul class="about-detail-meta" aria-label={`${localizedEntry.data.organization} ${backgroundCopy[locale].metaLabelSuffix}`}>
-                <li>{localizedEntry.data.role}</li>
-                <li>{localizedEntry.data.period}</li>
-              </ul>
-            </div>
-          ))}
           <div class="hero-actions">
             <div class="hero-action-row">
-              <a class="button button-primary" href={entry.data.url} target="_blank" rel="noreferrer">
+              <a class="button button-quiet" href={entry.data.url} target="_blank" rel="noreferrer">
                 <span data-language-copy="en">{backgroundCopy.en.officialSite}</span>
                 <span data-language-copy="fi">{backgroundCopy.fi.officialSite}</span>
               </a>
@@ -132,55 +121,49 @@ const schema = {
         </div>
       </header>
 
-      <section class="section-shell split-section">
-        <div class="section-heading sticky-heading" data-reveal>
+      <section class="section-shell background-summary-section">
+        <div class="background-summary-heading" data-reveal>
           <p class="eyebrow">
             <span data-language-copy="en">{backgroundCopy.en.backgroundEyebrow}</span>
             <span data-language-copy="fi">{backgroundCopy.fi.backgroundEyebrow}</span>
           </p>
           <h2>
-            <span data-language-copy="en">{kind === "work" ? backgroundCopy.en.workTitle : backgroundCopy.en.educationTitle}</span>
-            <span data-language-copy="fi">{kind === "work" ? backgroundCopy.fi.workTitle : backgroundCopy.fi.educationTitle}</span>
+            <span data-language-copy="en">{backgroundCopy.en.summaryTitle}</span>
+            <span data-language-copy="fi">{backgroundCopy.fi.summaryTitle}</span>
           </h2>
         </div>
-        <div class="background-entry-list" data-reveal-group>
+        <div class="background-summary-content" data-reveal-group>
           {renderedEntries.map(({ locale, entry: localizedEntry }) => (
             <div data-language-block={locale}>
-              <article class="background-entry">
-                <div class="background-entry-header">
+              <div class="background-summary">
+                <dl class="background-summary-list">
                   <div>
-                    <p class="timeline-period">{backgroundCopy[locale].categories[kind]}</p>
-                    <h3>{localizedEntry.data.role}</h3>
+                    <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
+                    <dd>{localizedEntry.data.role}</dd>
                   </div>
-                  <p class="background-entry-period">{localizedEntry.data.period}</p>
-                </div>
-                <p>{localizedEntry.data.summary}</p>
-                <ul class="feature-list">
-                  {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
-                </ul>
-                <div class="tag-list">
-                  {localizedEntry.data.tags.map((tag) => <TechTag tag={tag} muted />)}
-                </div>
-              </article>
+                  <div>
+                    <dt>{backgroundCopy[locale].periodTitle}</dt>
+                    <dd>{localizedEntry.data.period}</dd>
+                  </div>
+                </dl>
+                {localizedEntry.data.details.length > 0 && (
+                  <div class="background-summary-details">
+                    <p>{backgroundCopy[locale].detailsTitle}</p>
+                    <ul class="feature-list feature-list-large">
+                      {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
           ))}
         </div>
       </section>
 
-      <section class="section-shell split-section background-writeup-section">
-        <div class="section-heading sticky-heading" data-reveal>
-          <p class="eyebrow">
-            <span data-language-copy="en">{backgroundCopy.en.writeupEyebrow}</span>
-            <span data-language-copy="fi">{backgroundCopy.fi.writeupEyebrow}</span>
-          </p>
-          <h2>
-            <span data-language-copy="en">{kind === "work" ? backgroundCopy.en.workWriteupTitle : backgroundCopy.en.educationWriteupTitle}</span>
-            <span data-language-copy="fi">{kind === "work" ? backgroundCopy.fi.workWriteupTitle : backgroundCopy.fi.educationWriteupTitle}</span>
-          </h2>
-        </div>
+      <section class="section-shell background-writeup-section">
         <div class="background-writeup-content" data-reveal-group>
           {renderedEntries.map(({ locale, Content }) => (
-            <div class="prose-block post-body" data-language-block={locale}>
+            <div class="post-body" data-language-block={locale}>
               <Content />
             </div>
           ))}
