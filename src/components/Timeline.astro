@@ -17,13 +17,13 @@ const getCompactDates = (period: string) => {
 };
 ---
 
-<ol class:list={["timeline-list", compact && "timeline-list-compact"]} data-reveal-group>
+<ol class:list={["timeline-list", compact && "timeline-list-compact"]} data-reveal-group={!compact ? true : undefined}>
   {items.map((item) => {
     const dates = getCompactDates(item.period);
     const detailHref = getBackgroundDetailHref(detailKind, item);
 
     return (
-      <li class="timeline-item">
+      <li class="timeline-item" data-reveal={compact ? true : undefined}>
         {compact && (
           <>
             <p class="timeline-date timeline-date-start">{dates.end}</p>
