@@ -5,7 +5,7 @@ translationKey: "work-tampere-university"
 routeSlug: "tampere-university"
 organization: "Tampereen yliopisto"
 role: "Tutkimusassistentti"
-period: "6/2024 - 12/2025"
+period: "Kesäkuu 2024 – joulukuu 2025"
 logo: "/assets/tuni.webp"
 url: "https://www.tuni.fi/fi"
 summary: "Työskentelin GPT Lab Seinäjoki -projektissa ja tutkin suurten kielimallien sekä soveltavan tekoälyn käyttötapoja paikallisille yrityksille."
@@ -16,18 +16,10 @@ tags: ["Python", "Tekoäly", "Kielimallit", "Konenäkö", "Flask"]
 draft: false
 ---
 
-## Luonnoksen avaus
+Kesästä 2024 vuoden 2025 loppuun työskentelin tutkimusavustajana Tampereen yliopistolla GPT Lab Seinäjoki -projektissa. GPT-Lab on professori Pekka Abrahamssonin perustama yliopiston soveltavan tekoälyn tutkimusryhmä, ja Seinäjoen yksikön tehtävä oli auttaa eteläpohjalaisia yrityksiä selvittämään, mitä generatiivinen tekoäly voisi tehdä niille.
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Tämä paikkateksti varaa tilan pidemmälle kirjoitukselle Tampereen yliopiston tutkimusassistentin työstä ja GPT Lab Seinäjoki -projektiin liittyvästä soveltavan tekoälyn ympäristöstä.
+Käytännössä se tarkoitti paljon prototyyppejä. Paikalliset yritykset tulivat ongelmansa kanssa, ja me rakensimme jotain, mitä he pystyivät kokeilemaan muutamassa viikossa: WhatsApp-avustajan asiakaskysymyksiin, puhekäyttöliittymiä, kuvageneraatiotyökaluja kouluille ja puhuvan 3D-avatarin tapahtumiin. Jokainen prototyyppi oli myös pieni tutkimuskysymys siitä, mikä toimii, mihin ihmiset luottavat ja missä teknologia ei vielä riitä.
 
-Valmis versio voi alkaa työn käytännön kysymyksestä: miten kielimallit, konenäkö, optimointi ja ohjelmistoprototyypit voivat auttaa paikallisia yrityksiä testaamaan ideoita, ymmärtämään työnkulkuja tai arvioimaan uusia teknisiä mahdollisuuksia.
+Rakentamisen ohella vedin työpajoja, kirjoitin raportteja ja blogitekstejä sekä autoin tapahtumien järjestämisessä, mukaan lukien kesäinen kisapäivä, joka tarvitsi reaaliaikaisen tulostaulun. Kielimallien selittäminen huoneelliselle yrittäjiä, jotka eivät ole koskaan käyttäneet sellaista, on eri taito kuin niillä rakentaminen, ja opin arvostamaan sitä.
 
-## Täydennettävä tausta
-
-Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Tähän kohtaan voi kuvata työn muotoa: tutkimustehtäviä, prototyyppien rakentamista, raportointia, viestintää, tapahtumia ja kokeilujen muuttamista muille ymmärrettävään muotoon.
-
-Osioon voi lisätä yhden esimerkkiprototyypin. Hyvä luonnos voisi selittää ongelman, käytetyn tekoäly- tai ohjelmistotekniikan sekä sen, mikä teki tuloksesta lupaavan, rajallisen tai jatkotestaamisen arvoisen.
-
-## Muistiinpanot lopulliseen versioon
-
-Curabitur facilisis, mi at gravida pretium, neque lorem fermentum nunc, vitae luctus ipsum lorem sed sem. Lopetus voi pohtia soveltavaa tekoälyä teknisenä materiaalina: hyödyllistä silloin, kun se sopii oikeaan työnkulkuun, haurasta silloin kun se ei sovi ja arvokkainta silloin, kun kokeilua voi arvioida selkeästi.
+Työ muokkasi tapaani tehdä töitä. Julkaise jotain pientä, vie se oikeiden ihmisten eteen ja anna heidän tekemistensä ratkaista seuraava askel.

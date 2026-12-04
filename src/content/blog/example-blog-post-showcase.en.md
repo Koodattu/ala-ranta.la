@@ -7,7 +7,7 @@ description: "A compact Markdown showcase for blog metadata, media, lists, quote
 pubDate: 2026-06-30
 updatedDate: 2026-07-01
 tags: ["Example", "Markdown", "Astro", "Content"]
-draft: false
+draft: true
 heroImage: "/images/personal-website.webp"
 ---
 

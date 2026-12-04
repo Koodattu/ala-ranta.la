@@ -1,4 +1,6 @@
 ---
+import { getCollection, getEntry, render } from "astro:content";
+import { getBlogPostHref, getBlogPostHrefForLocale, groupBlogPostTranslations } from "../../blog";
 import DetailBackNav from "../../components/DetailBackNav.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import projectsData from "../../data/projects.json";
@@ -20,12 +22,31 @@ export function getStaticPaths() {
 
 const { project } = Astro.props as { project: Project };
 const image = projectImagePath(project);
+// The linked post may have a translation; point the Blog button at the one in the reader's language.
+const blogTranslations = project.blog
+  ? groupBlogPostTranslations(await getCollection("blog", ({ data }) => !data.draft)).find((translations) =>
+      Object.values(translations).some((post) => post && getBlogPostHref(post) === project.blog)
+    )
+  : undefined;
+const blogHrefs = blogTranslations && {
+  en: getBlogPostHrefForLocale(blogTranslations, "en"),
+  fi: getBlogPostHrefForLocale(blogTranslations, "fi"),
+};
 const actions = [
   { label: { en: "Source", fi: "Lähdekoodi" }, href: project.source, external: true, className: "button button-primary" },
-  { label: { en: "Blog", fi: "Blogi" }, href: project.blog, external: false, className: "button" },
+  { label: { en: "Blog", fi: "Blogi" }, href: blogHrefs?.fi ?? project.blog, hrefs: blogHrefs, external: false, className: "button" },
   { label: { en: "Demo", fi: "Demo" }, href: project.demo, external: true, className: "button" },
 ];
 const featuresFi = project.featuresFi ?? project.features;
+const slug = getProjectSlug(project);
+const writeups = (
+  await Promise.all(
+    (["en", "fi"] as const).map(async (language) => {
+      const entry = await getEntry("projects", `${slug}.${language}`);
+      return entry ? { language, Content: (await render(entry)).Content } : undefined;
+    })
+  )
+).filter((writeup) => writeup !== undefined);
 const schema = {
   "@type": "CreativeWork",
   name: project.title,
@@ -40,65 +61,65 @@ const schema = {
 
 <BaseLayout title={project.title} description={project.description} image={image} schema={schema}>
   <main>
-    <DetailBackNav
-      sectionHref="/projects/"
-      sectionLabel="Back to projects"
-      sectionLabelFi="Takaisin projekteihin"
-      ariaLabel="Project navigation"
-      ariaLabelFi="Projektinavigaatio"
-      previousLabelFi="Takaisin edelliselle sivulle"
-    />
+    <DetailBackNav sectionHref="/projects/" sectionLabel="Back to projects" sectionLabelFi="Takaisin projekteihin" />
     <article>
       <header class="project-detail-hero section-shell">
-        <div class="reveal">
-          <p class="eyebrow">{project.year}</p>
+        <div>
+          <p class="meta">{project.year}</p>
           <h1>{project.title}</h1>
           <div class="project-detail-description">
-            <p data-project-description-lang="en">{project.description}</p>
-            {project.descriptionFi && <p data-project-description-lang="fi">{project.descriptionFi}</p>}
+            <p data-language-block="en">{project.description}</p>
+            <p data-language-block="fi">{project.descriptionFi ?? project.description}</p>
           </div>
           <div class="hero-actions">
-            <div class="hero-action-row">
-              {actions.map((action) =>
-                action.href ? (
-                  <a
-                    class={action.className}
-                    href={action.href}
-                    target={action.external ? "_blank" : undefined}
-                    rel={action.external ? "noreferrer" : undefined}
-                  >
-                    <span data-language-copy="en">{action.label.en}</span>
-                    <span data-language-copy="fi">{action.label.fi}</span>
-                  </a>
-                ) : (
-                  <span class={`${action.className} is-disabled`} aria-disabled="true">
-                    <span data-language-copy="en">{action.label.en}</span>
-                    <span data-language-copy="fi">{action.label.fi}</span>
-                  </span>
-                )
-              )}
-            </div>
+            {actions.filter((action) => action.href).map((action) => (
+              <a
+                class={action.className}
+                href={action.href}
+                data-language-href-en={action.hrefs?.en}
+                data-language-href-fi={action.hrefs?.fi}
+                target={action.external ? "_blank" : undefined}
+                rel={action.external ? "noreferrer" : undefined}
+              >
+                <span data-language-copy="en">{action.label.en}</span>
+                <span data-language-copy="fi">{action.label.fi}</span>
+              </a>
+            ))}
           </div>
         </div>
-        <img src={image} alt={`${project.title} preview`} style={`view-transition-name: vt-project-${getProjectSlug(project)};`} />
+        <img src={image} alt={`${project.title} preview`} style={`view-transition-name: vt-project-${slug};`} />
       </header>
 
+      {writeups.length > 0 && (
+        <section class="section-shell split-section">
+          <div class="sticky-heading">
+            <h2>
+              <span data-language-copy="en">About the project</span>
+              <span data-language-copy="fi">Projektista</span>
+            </h2>
+          </div>
+          <div class="prose-block">
+            {writeups.map(({ language, Content }) => (
+              <div class="post-body" data-language-block={language}>
+                <Content />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section class="section-shell split-section">
-        <div class="section-heading sticky-heading" data-reveal>
-          <p class="eyebrow">
-            <span data-language-copy="en">Details</span>
-            <span data-language-copy="fi">Tiedot</span>
-          </p>
+        <div class="sticky-heading">
           <h2>
             <span data-language-copy="en">What it does</span>
             <span data-language-copy="fi">Mitä se tekee</span>
           </h2>
         </div>
-        <div class="prose-block" data-reveal-group>
-          <ul class="feature-list feature-list-large" data-language-block="en">
+        <div class="prose-block">
+          <ul class="feature-list" data-language-block="en">
             {project.features.map((feature) => <li>{feature}</li>)}
           </ul>
-          <ul class="feature-list feature-list-large" data-language-block="fi">
+          <ul class="feature-list" data-language-block="fi">
             {featuresFi.map((feature) => <li>{feature}</li>)}
           </ul>
         </div>

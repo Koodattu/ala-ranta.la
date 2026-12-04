@@ -7,7 +7,7 @@ description: "Tiivis Markdown-esimerkki blogin metatiedoista, kuvista, listoista
 pubDate: 2026-06-30
 updatedDate: 2026-07-01
 tags: ["Esimerkki", "Markdown", "Astro", "Sisältö"]
-draft: false
+draft: true
 heroImage: "/images/personal-website.webp"
 ---
 

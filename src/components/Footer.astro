@@ -1,37 +1,14 @@
 ---
+import T from "./T.astro";
 import { profile } from "../data/profile";
-
-interface Props {
-  lang?: "en" | "fi";
-}
-
-const { lang = "en" } = Astro.props;
-const footerCopy = {
-  en: {
-    built: "Built as a static Astro site. Source code is available on",
-    repoLabel: "GitHub",
-    links: "Footer links",
-  },
-  fi: {
-    built: "Rakennettu staattisena Astro-sivustona. Lähdekoodi on saatavilla",
-    repoLabel: "GitHubissa",
-    links: "Alatunnisteen linkit",
-  },
-};
-
-const copy = footerCopy[lang];
 ---
 
 <footer class="site-footer">
   <p>
-    <span data-language-copy="en">{footerCopy.en.built}</span>
-    <span data-language-copy="fi">{footerCopy.fi.built}</span>
-    <a href={profile.repo} target="_blank" rel="noreferrer">
-      <span data-language-copy="en">{footerCopy.en.repoLabel}</span>
-      <span data-language-copy="fi">{footerCopy.fi.repoLabel}</span>
-    </a>.
+    <T text={{ en: "Source code for this site is on", fi: "Sivuston lähdekoodi on" }} />
+    <a href={profile.repo} target="_blank" rel="noreferrer"><T text={{ en: "GitHub", fi: "GitHubissa" }} /></a>
   </p>
-  <nav aria-label={copy.links} data-language-aria-en={footerCopy.en.links} data-language-aria-fi={footerCopy.fi.links}>
+  <nav aria-label="Alatunnisteen linkit" data-language-aria-en="Footer links" data-language-aria-fi="Alatunnisteen linkit">
     {profile.socials.map((social) => (
       <a href={social.href} target={social.href.startsWith("http") ? "_blank" : undefined} rel={social.href.startsWith("http") ? "noreferrer" : undefined}>
         {social.label}

@@ -1,0 +1,10 @@
+---
+/** Inline text in both languages; CSS shows the preferred one. */
+interface Props {
+  text: { en: string; fi: string };
+}
+
+const { text } = Astro.props;
+---
+
+<span data-language-copy="en">{text.en}</span><span data-language-copy="fi">{text.fi}</span>

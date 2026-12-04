@@ -77,8 +77,8 @@ const schema = {
 >
   <main>
     <article class="blog-post">
-      <header class="post-hero section-shell reveal">
-        <p class="eyebrow">
+      <header class="post-hero section-shell">
+        <p class="meta">
           <span>{postCopy.published} {formatDateForLocale(post.data.pubDate, locale)}</span>
           {updatedDate && <span>{postCopy.updated} {formatDateForLocale(updatedDate, locale)}</span>}
         </p>
@@ -89,7 +89,7 @@ const schema = {
         </div>
       </header>
 
-      <div class="post-body section-shell" data-reveal>
+      <div class="post-body section-shell">
         <Content />
       </div>
     </article>

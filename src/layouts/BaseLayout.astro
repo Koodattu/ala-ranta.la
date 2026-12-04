@@ -4,37 +4,42 @@ import Footer from "../components/Footer.astro";
 import { profile } from "../data/profile";
 import "../styles/global.css";
 
+type Locale = "en" | "fi";
+type Localized = { en: string; fi: string };
+
 interface Props {
-  title?: string;
+  /** A plain string, or both languages for pages that render both. */
+  title?: string | Localized;
   description?: string;
   image?: string;
   type?: string;
   noIndex?: boolean;
   schema?: Record<string, unknown> | Record<string, unknown>[];
-  lang?: "en" | "fi";
+  /** Set for pages whose content exists in one language only, such as a blog post. */
+  lang?: Locale;
   alternates?: { lang: string; href: string }[];
   xDefaultHref?: string;
-  enableLocaleRedirect?: boolean;
-  languageHrefs?: Partial<Record<"en" | "fi", string>>;
+  languageHrefs?: Partial<Record<Locale, string>>;
 }
 
 const {
-  title = `${profile.name} - ${profile.role}`,
+  title = { en: `${profile.name} - Software engineer and CTO`, fi: `${profile.name} - Ohjelmistokehittäjä ja teknologiajohtaja` },
   description = profile.description,
   image = "/images/preview.jpg",
   type = "website",
   noIndex = false,
   schema = [],
-  lang = "en",
+  lang,
   alternates = [],
   xDefaultHref,
-  enableLocaleRedirect = false,
   languageHrefs,
 } = Astro.props;
 
+const withSiteName = (value: string) => (value.includes(profile.name) ? value : `${value} - ${profile.siteName}`);
+const titles = typeof title === "string" ? { en: withSiteName(title), fi: withSiteName(title) } : { en: withSiteName(title.en), fi: withSiteName(title.fi) };
+const initialLanguage: Locale = lang ?? "fi";
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 const imageUrl = new URL(image, Astro.site).toString();
-const pageTitle = title.includes(profile.name) ? title : `${title} - ${profile.siteName}`;
 const absoluteHref = (href: string) => new URL(href, Astro.site).toString();
 
 const defaultSchema = [
@@ -58,6 +63,20 @@ const defaultSchema = [
   },
 ];
 
+// The header pages are rendered in the background as soon as a page loads, so tapping a tab opens it instantly.
+// Other internal links are rendered when the pointer heads for them. Links opted out of prefetching (the CV, the
+// language switcher, whose ?lang= page would save that language) are left alone.
+const headerPages = ["/", "/projects/", "/work/", "/education/", "/blog/"].filter((href) => href !== Astro.url.pathname);
+const speculationRules = {
+  prerender: [
+    { urls: headerPages, eagerness: "eager" },
+    {
+      where: { and: [{ href_matches: "/*" }, { not: { selector_matches: '[data-astro-prefetch="false"]' } }] },
+      eagerness: "moderate",
+    },
+  ],
+};
+
 const schemaItems = Array.isArray(schema) ? schema : [schema];
 const jsonLd = {
   "@context": "https://schema.org",
@@ -66,11 +85,11 @@ const jsonLd = {
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={initialLanguage} data-page-language={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{pageTitle}</title>
+    <title data-title-en={titles.en} data-title-fi={titles.fi}>{titles[initialLanguage]}</title>
     <meta name="description" content={description} />
     {noIndex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
@@ -81,111 +100,73 @@ const jsonLd = {
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="alternate" type="application/rss+xml" title={`${profile.siteName} RSS`} href="/rss.xml" />
-    <meta name="theme-color" content="#2dd4bf" />
+    <meta name="theme-color" content="#15140f" />
+    <!-- Inline so the next page opts in to the transition even when it renders before the stylesheet arrives. -->
+    <style is:inline>
+      @view-transition {
+        navigation: auto;
+      }
+    </style>
     <script is:inline>
+      // Pick the language before first paint: ?lang=, then a single-language page, then the saved choice, then Finnish.
       (() => {
-        const getSupportedLanguage = (language) => {
-          const baseLanguage = language?.toLowerCase().split("-")[0];
-          return baseLanguage === "en" || baseLanguage === "fi" ? baseLanguage : undefined;
+        const supported = (value) => {
+          const base = value?.toLowerCase().split("-")[0];
+          return base === "en" || base === "fi" ? base : undefined;
         };
+        const root = document.documentElement;
+        const url = new URL(window.location.href);
+        const requested = supported(url.searchParams.get("lang"));
 
-        const params = new URLSearchParams(window.location.search);
-        const requestedLanguage = getSupportedLanguage(params.get("lang"));
-        const pageLanguage = getSupportedLanguage(document.documentElement.lang);
-
-        if (requestedLanguage || pageLanguage === "fi") {
+        if (requested) {
           try {
-            window.localStorage.setItem("preferredLanguage", requestedLanguage ?? pageLanguage);
+            window.localStorage.setItem("preferredLanguage", requested);
           } catch {
-            // Keep the in-memory preference if storage is unavailable.
+            // Storage can be unavailable; the choice still applies to this page.
           }
+          url.searchParams.delete("lang");
+          window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
         }
 
-        let preferredLanguage;
-
+        let saved;
         try {
-          preferredLanguage = getSupportedLanguage(window.localStorage.getItem("preferredLanguage"));
+          saved = supported(window.localStorage.getItem("preferredLanguage"));
         } catch {
-          preferredLanguage = undefined;
+          saved = undefined;
         }
 
-        const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
-        const detectedLanguage = languages.map(getSupportedLanguage).find(Boolean);
-        const selectedLanguage =
-          requestedLanguage ?? preferredLanguage ?? (pageLanguage === "fi" ? "fi" : detectedLanguage) ?? pageLanguage ?? "en";
-
-        document.documentElement.dataset.preferredLanguage = selectedLanguage;
+        root.dataset.preferredLanguage = supported(root.dataset.pageLanguage) ?? requested ?? saved ?? "fi";
       })();
     </script>
-    <meta property="og:title" content={pageTitle} />
+    <meta property="og:title" content={titles[initialLanguage]} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content={type} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={imageUrl} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:title" content={titles[initialLanguage]} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageUrl} />
-    {enableLocaleRedirect && (
-      <script is:inline>
-        (() => {
-          if (window.location.pathname !== "/") return;
-
-          const getSupportedLanguage = (language) => {
-            const baseLanguage = language?.toLowerCase().split("-")[0];
-            return baseLanguage === "en" || baseLanguage === "fi" ? baseLanguage : undefined;
-          };
-
-          const params = new URLSearchParams(window.location.search);
-          const requestedLanguage = getSupportedLanguage(params.get("lang"));
-
-          if (requestedLanguage) {
-            try {
-              window.localStorage.setItem("preferredLanguage", requestedLanguage);
-            } catch {
-              // Continue with this page-load preference even if storage is unavailable.
-            }
-          }
-
-          let preferredLanguage;
-
-          try {
-            preferredLanguage = getSupportedLanguage(window.localStorage.getItem("preferredLanguage"));
-          } catch {
-            preferredLanguage = undefined;
-          }
-
-          const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
-          const detectedLanguage = languages.map(getSupportedLanguage).find(Boolean);
-          const selectedLanguage = requestedLanguage ?? preferredLanguage ?? detectedLanguage ?? "en";
-
-          if (selectedLanguage === "en") {
-            if (requestedLanguage === "en") {
-              window.history.replaceState({}, "", "/");
-            }
-            return;
-          }
-
-          if (selectedLanguage === "fi") {
-            window.location.replace("/fi/");
-          }
-        })();
-      </script>
-    )}
     <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
+    <script is:inline type="speculationrules" set:html={JSON.stringify(speculationRules)}></script>
   </head>
   <body>
-    <Header lang={lang} languageHrefs={languageHrefs} />
-    <div class="page-transition-content">
-      <slot />
-      <Footer lang={lang} />
-    </div>
+    <Header languageHrefs={languageHrefs} />
+    <slot />
+    <Footer />
     <script>
-      const syncPreferredLanguage = (language: string | undefined) => {
+      type Locale = "en" | "fi";
+
+      const applyLanguage = (language: string | undefined) => {
         if (language !== "en" && language !== "fi") return;
 
-        document.documentElement.lang = language;
-        document.documentElement.dataset.preferredLanguage = language;
+        const root = document.documentElement;
+        root.lang = language;
+        root.dataset.preferredLanguage = language;
+
+        const title = document.querySelector<HTMLTitleElement>("title");
+        const localizedTitle = title?.getAttribute(`data-title-${language}`);
+        if (localizedTitle) document.title = localizedTitle;
 
         document.querySelectorAll("[data-language-choice]").forEach((link) => {
           if (link.getAttribute("data-language-choice") === language) {
@@ -197,31 +178,42 @@ const jsonLd = {
 
         document.querySelectorAll("[data-language-aria-en][data-language-aria-fi]").forEach((element) => {
           const localizedLabel = element.getAttribute(`data-language-aria-${language}`);
-
-          if (localizedLabel) {
-            element.setAttribute("aria-label", localizedLabel);
-          }
+          if (localizedLabel) element.setAttribute("aria-label", localizedLabel);
         });
 
         document.querySelectorAll("[data-language-href-en][data-language-href-fi]").forEach((element) => {
           const localizedHref = element.getAttribute(`data-language-href-${language}`);
-
-          if (localizedHref) {
-            element.setAttribute("href", localizedHref);
-          }
+          if (localizedHref) element.setAttribute("href", localizedHref);
         });
       };
 
-      syncPreferredLanguage(document.documentElement.dataset.preferredLanguage);
+      applyLanguage(document.documentElement.dataset.preferredLanguage);
 
-      document.querySelectorAll("[data-language-choice]").forEach((link) => {
-        link.addEventListener("click", () => {
-          const selectedLanguage = link.getAttribute("data-language-choice") ?? undefined;
+      // A page rendered in the background may predate a language switch on the previous page.
+      document.addEventListener("prerenderingchange", () => {
+        if (document.documentElement.dataset.pageLanguage) return;
+
+        try {
+          applyLanguage(window.localStorage.getItem("preferredLanguage") ?? undefined);
+        } catch {
+          // Without storage the page keeps the language it was rendered with.
+        }
+      });
+
+      document.querySelectorAll<HTMLAnchorElement>("[data-language-choice]").forEach((link) => {
+        link.addEventListener("click", (event) => {
+          const language = link.getAttribute("data-language-choice") as Locale;
 
           try {
-            window.localStorage.setItem("preferredLanguage", selectedLanguage ?? "");
+            window.localStorage.setItem("preferredLanguage", language);
           } catch {
-            // Ignore storage failures and keep the link as a normal navigation control.
+            // Without storage the choice lasts until the next page load.
+          }
+
+          // Pages that render both languages switch in place; single-language pages follow the link.
+          if (link.hasAttribute("data-language-in-place")) {
+            event.preventDefault();
+            applyLanguage(language);
           }
         });
       });
@@ -240,31 +232,24 @@ const jsonLd = {
           }
         });
       });
-
-      const revealables = document.querySelectorAll("[data-reveal], [data-reveal-group]");
-
-      if ("IntersectionObserver" in window) {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (entry.isIntersecting) {
-                entry.target.classList.add("is-visible");
-                observer.unobserve(entry.target);
-
-                if (entry.target.hasAttribute("data-reveal-group")) {
-                  window.setTimeout(() => entry.target.classList.add("has-revealed"), 960);
-                }
-              }
-            }
-          },
-          { rootMargin: "0px 0px -8% 0px" }
-        );
-
-        revealables.forEach((el) => observer.observe(el));
-      } else {
-        revealables.forEach((el) => el.classList.add("is-visible", "has-revealed"));
-      }
     </script>
-    <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "48f8ea752d46437b91a38bb5742611b4"}'></script>
+    <script is:inline>
+      // Pages rendered in the background only count as a visit once they are actually opened.
+      (() => {
+        const loadAnalytics = () => {
+          const script = document.createElement("script");
+          script.defer = true;
+          script.src = "https://static.cloudflareinsights.com/beacon.min.js";
+          script.dataset.cfBeacon = '{"token": "48f8ea752d46437b91a38bb5742611b4"}';
+          document.body.append(script);
+        };
+
+        if (document.prerendering) {
+          document.addEventListener("prerenderingchange", loadAnalytics, { once: true });
+        } else {
+          loadAnalytics();
+        }
+      })();
+    </script>
   </body>
 </html>

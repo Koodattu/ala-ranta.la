@@ -1,0 +1,18 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import T from "../../components/T.astro";
+import Timeline from "../../components/Timeline.astro";
+
+const title = { en: "Studies", fi: "Opinnot" };
+---
+
+<BaseLayout title={title} description="Juha Ala-Rantala's studies at Tampere University and Seinäjoki University of Applied Sciences.">
+  <main>
+    <section class="page-hero section-shell">
+      <h1><T text={title} /></h1>
+    </section>
+    <section class="section-shell timeline-page">
+      <Timeline kind="education" />
+    </section>
+  </main>
+</BaseLayout>

@@ -1,329 +1,156 @@
 import { education, experience, profile } from "./profile";
-import type { Project } from "../utils";
 
 export type Locale = "en" | "fi";
 
-type HomeCopy = {
-  locale: string;
-  lang: Locale;
-  title?: string;
-  description: string;
+export const homeCopy = {
   hero: {
-    eyebrow: string;
-    statement: string;
-    lede: string;
-    actionsLabel: string;
-    selectedWork: string;
-    linkedinPrefix: string;
-    linkedinSuffix: string;
-    blog: string;
-    email: string;
-    cv: string;
-    proofLabel: string;
-    current: string;
-    previous: string;
-  };
-  focus: {
-    eyebrow: string;
-    title: string;
-    about: string;
-    readMore: string;
-    items: {
-      title: string;
-      text: string;
-      href: string;
-    }[];
-  };
-  projects: {
-    eyebrow: string;
-    title: string;
-    all: string;
-    spotlight: Record<
-      string,
+    statement: {
+      en: `Software engineer and CTO at Clevoy, based in ${profile.location}.`,
+      fi: "Ohjelmistokehittäjä ja Clevoyn teknologiajohtaja Seinäjoelta.",
+    },
+    lede: [
       {
-        paragraphs?: string[];
-      }
-    >;
-    cardLabels: {
-      source: string;
-      blog: string;
-      demo: string;
-      readAbout: string;
-      readMore: string;
-      preview: string;
-    };
-    translations: Record<string, Partial<Pick<Project, "description" | "features">>>;
-  };
-  writing: {
-    eyebrow: string;
-    title: string;
-    archive: string;
-    empty: string;
-  };
-  timeline: {
-    ariaLabel: string;
-    experienceEyebrow: string;
-    experienceTitle: string;
-    experienceAction: string;
-    educationEyebrow: string;
-    educationTitle: string;
-    educationAction: string;
-    readMore: string;
-    readMoreAriaPrefix: string;
-  };
-  contact: {
-    eyebrow: string;
-    title: string;
-    text: string;
-    email: string;
-    linkedin: string;
-    actionsLabel: string;
-  };
-};
-
-const en: HomeCopy = {
-  locale: "en",
-  lang: "en",
-  description: profile.description,
-  hero: {
-    eyebrow: `CTO at Clevoy · software engineer in ${profile.location}`,
-    statement: "I build product software from rough idea to working system.",
-    lede: 'Currently leading product and engineering at Clevoy. Before that: industrial software, AI research, local-model prototypes, and a long trail of side projects that usually start with "what if this existed?"',
-    actionsLabel: "Primary actions",
-    selectedWork: "View selected work",
-    linkedinPrefix: "Connect on",
-    linkedinSuffix: "LinkedIn",
-    blog: "Read blog posts",
-    email: "Contact via Email",
-    cv: "View CV",
-    proofLabel: "Background highlights",
-    current: "Current",
-    previous: "Previously",
+        en: "I build AI-first software end to end: I sit down with the people who will use it, ship a first version fast, and stay until it works in their day.",
+        fi: "Rakennan tekoälyä hyödyntäviä ohjelmistoja alusta loppuun: istun alas niiden ihmisten kanssa, jotka sitä käyttävät, julkaisen ensimmäisen version nopeasti ja pysyn mukana, kunnes se toimii heidän arjessaan.",
+      },
+      {
+        en: "Before Clevoy I did applied AI research at Tampere University and built industrial desktop software at Prima Power.",
+        fi: "Ennen Clevoyta tein soveltavan tekoälyn tutkimusta Tampereen yliopistolla ja teollisuuden työpöytäohjelmistoja Prima Powerilla.",
+      },
+    ],
+    actions: {
+      projects: { en: "See my projects", fi: "Katso projektini" },
+      email: { en: "Email me", fi: "Lähetä sähköpostia" },
+      blog: { en: "Blog", fi: "Blogi" },
+      cv: { en: "CV", fi: "CV" },
+    },
+    proof: {
+      current: { en: "Now", fi: "Nyt" },
+      previous: { en: "Before", fi: "Aiemmin" },
+    },
   },
   focus: {
-    eyebrow: "Current focus",
-    title: "Where my time goes",
-    about: "Read more about me",
-    readMore: "Read more",
+    title: { en: "Where my time goes", fi: "Mihin aikani menee" },
     items: [
       {
-        title: "Product and engineering ownership at Clevoy",
-        text: "Setting technical direction while staying close to the build: product architecture, apps, backend services, infrastructure, and admin tooling.",
+        title: { en: "Product and engineering at Clevoy", fi: "Tuote ja teknologia Clevoylla" },
+        text: {
+          en: "Setting technical direction while staying close to the build: product architecture, apps, backend services, infrastructure, and admin tooling.",
+          fi: "Vien teknistä suuntaa eteenpäin pysyen lähellä toteutusta: tuotearkkitehtuuri, sovellukset, backend-palvelut, infrastruktuuri ja hallintatyökalut.",
+        },
         href: "/work/clevoy/",
       },
       {
-        title: "A long trail of side project experiments",
-        text: "AI tools, Twitch bots, game utilities, food apps, trackers, workshop demos, and small products built because the idea would not leave me alone.",
+        title: { en: "A long trail of side projects", fi: "Pitkä jono sivuprojekteja" },
+        text: {
+          en: "AI tools, Twitch bots, game utilities, food apps, trackers, and workshop demos, built because the idea would not leave me alone.",
+          fi: "Tekoälytyökaluja, Twitch-botteja, pelityökaluja, ruoka-appeja, dataseurantaa ja työpajademoja, koska idea ei jättänyt rauhaan.",
+        },
         href: "/projects/",
       },
       {
-        title: "Life outside the build",
-        text: "Games, gym sessions, streams, and good food. Simple ways to switch off when I am not working or chasing the next side project.",
-        href: "/about/",
+        title: { en: "Life outside the build", fi: "Elämä projektien ulkopuolella" },
+        text: {
+          en: "Games, gym sessions, streams, and good food. Simple ways to switch off when I am not working or chasing the next side project.",
+          fi: "Pelejä, salitreenejä, striimejä ja hyvää ruokaa. Yksinkertaisia tapoja nollata, kun en ole töissä tai viemässä seuraavaa sivuprojektia eteenpäin.",
+        },
       },
     ],
   },
   projects: {
-    eyebrow: "Selected work",
-    title: "Side projects, carried through",
-    all: "See all projects",
-    spotlight: {
-      "AI Workshop Playground": {
-        paragraphs: [
-          "A workshop-ready playground where participants describe web ideas in natural language and get editable HTML, CSS, and JavaScript with a live preview.",
-          "Built for teaching and events: AI chat, Monaco editing, session access, and usage limits stay in one focused workspace.",
-        ],
-      },
-      "WoW Guild Progress Tracker": {},
-      "Unity 3D AI Assistant": {},
-      "Voice Guided Imaging": {},
-    },
-    cardLabels: {
-      source: "Source",
-      blog: "Blog",
-      demo: "Demo",
-      readAbout: "Read about",
-      readMore: "Read more",
-      preview: "preview",
-    },
-    translations: {},
+    title: { en: "Projects", fi: "Projektit" },
+    all: { en: "All projects", fi: "Kaikki projektit" },
   },
-  writing: {
-    eyebrow: "Writing",
-    title: "Notes from the workbench",
-    archive: "View blog archive",
-    empty: "No published posts yet.",
+  work: {
+    title: { en: "Work", fi: "Työura" },
+    all: { en: "Work history", fi: "Koko työhistoria" },
   },
-  timeline: {
-    ariaLabel: "Background preview",
-    experienceEyebrow: "Experience",
-    experienceTitle: "Work history",
-    experienceAction: "View work history",
-    educationEyebrow: "Education",
-    educationTitle: "Studies",
-    educationAction: "Explore studies",
-    readMore: "Read more",
-    readMoreAriaPrefix: "Read more about",
+  studies: {
+    title: { en: "Studies", fi: "Opinnot" },
+    all: { en: "All studies", fi: "Kaikki opinnot" },
   },
-  contact: {
-    eyebrow: "Contact",
-    title: "Say hello, share an idea, or connect.",
-    text: "I am always happy to hear from people who build things, study technology, work with AI, or just want to trade ideas. Email works best; LinkedIn is good too. If you are in Seinäjoki, coffee or a burger also works.",
-    email: "Email me",
-    linkedin: "Connect on LinkedIn",
-    actionsLabel: "Contact actions",
-  },
-};
-
-const fi: HomeCopy = {
-  locale: "fi-FI",
-  lang: "fi",
-  title: `${profile.name} - Käytännön ohjelmistoja ideasta tuotantoon`,
-  description:
-    "Juha Ala-Rantalan henkilökohtainen portfolio. Ohjelmistokehittäjä Suomesta, joka työskentelee full-stack-tuotteiden, mobiilisovellusten, järjestelmien ja soveltavan tekoälyn parissa.",
-  hero: {
-    eyebrow: "CTO Clevoylla · ohjelmistokehittäjä Seinäjoella",
-    statement: "Rakennan tuoteohjelmistoja karkeasta ideasta toimivaksi järjestelmäksi.",
-    lede: 'Johdan tällä hetkellä Clevoyn tuotetta ja teknologiaa. Sitä ennen: teollisuusohjelmistoja, tekoälytutkimusta, paikallismalliprototyyppejä ja pitkä jono sivuprojekteja, jotka alkavat yleensä kysymyksestä "entä jos tällainen olisi olemassa?"',
-    actionsLabel: "Ensisijaiset toiminnot",
-    selectedWork: "Katso valikoituja töitä",
-    linkedinPrefix: "Ota yhteyttä",
-    linkedinSuffix: "LinkedInissä",
-    blog: "Lue blogikirjoituksia",
-    email: "Ota yhteyttä sähköpostilla",
-    cv: "Katso CV",
-    proofLabel: "Taustan kohokohdat",
-    current: "Nykyinen",
-    previous: "Aiemmin",
-  },
-  focus: {
-    eyebrow: "Nykyinen fokus",
-    title: "Mihin aikani menee",
-    about: "Lue lisää minusta",
-    readMore: "Lue lisää",
-    items: [
+  thread: {
+    title: { en: "The through-line is ownership", fi: "Punainen lanka on omistajuus" },
+    steps: [
       {
-        title: "Tuotteen ja teknologian omistajuus Clevoylla",
-        text: "Vien teknistä suuntaa eteenpäin pysyen lähellä toteutusta: tuotearkkitehtuuri, sovellukset, backend-palvelut, infrastruktuuri ja hallintatyökalut.",
-        href: "/work/clevoy/",
+        year: { en: "2018", fi: "2018" },
+        title: { en: "Industrial software", fi: "Teollisuusohjelmistot" },
+        text: {
+          en: "Desktop applications, machine interfaces, diagnostics, and internal tools at Prima Power.",
+          fi: "Työpöytäsovelluksia, koneliittymiä, diagnostiikkaa ja sisäisiä työkaluja Prima Powerilla.",
+        },
       },
       {
-        title: "Pitkä jono sivuprojektikokeiluja",
-        text: "Tekoälytyökaluja, Twitch-botteja, pelityökaluja, ruoka-appeja, dataseurantaa, workshop-demoja ja pieniä tuotteita, koska idea ei jättänyt rauhaan.",
-        href: "/projects/",
+        year: { en: "2024", fi: "2024" },
+        title: { en: "Applied AI research", fi: "Soveltavan tekoälyn tutkimus" },
+        text: {
+          en: "Language models, machine vision, prototypes, and workshops for local companies at Tampere University.",
+          fi: "Kielimalleja, konenäköä, prototyyppejä ja työpajoja paikallisille yrityksille Tampereen yliopistolla.",
+        },
       },
       {
-        title: "Elämä projektien ulkopuolella",
-        text: "Pelejä, salitreenejä, striimejä ja hyvää ruokaa. Yksinkertaisia tapoja nollata, kun en ole töissä tai viemässä seuraavaa sivuprojektia eteenpäin.",
-        href: "/about/",
+        year: { en: "2026", fi: "2026" },
+        title: { en: "Technology leadership", fi: "Teknologiajohtaminen" },
+        text: {
+          en: "CTO responsibility for product, architecture, infrastructure, and delivery at Clevoy.",
+          fi: "Teknologiajohtajan vastuu tuotteesta, arkkitehtuurista, infrastruktuurista ja toimituksesta Clevoylla.",
+        },
+      },
+      {
+        year: { en: "Now", fi: "Nyt" },
+        title: { en: "AI-first product engineering", fi: "Tekoälylähtöinen tuotekehitys" },
+        text: {
+          en: "Software and AI systems that are useful before they are impressive.",
+          fi: "Ohjelmistoja ja tekoälyjärjestelmiä, jotka ovat hyödyllisiä ennen kuin ne ovat vaikuttavia.",
+        },
       },
     ],
   },
-  projects: {
-    eyebrow: "Valikoidut työt",
-    title: "Sivuprojekteja loppuun asti",
-    all: "Katso kaikki projektit",
-    spotlight: {
-      "AI Workshop Playground": {
-        paragraphs: [
-          "Workshop-käyttöön rakennettu ympäristö, jossa osallistujat kuvaavat web-idean luonnollisella kielellä ja saavat muokattavaa HTML-, CSS- ja JavaScript-koodia live-esikatselulla.",
-          "Opetusta ja tapahtumia varten rakennettu kokonaisuus: tekoälychat, Monaco-editori, sessiopääsy ja käyttörajat pysyvät samassa työtilassa.",
-        ],
+  approach: {
+    title: { en: "How I work", fi: "Miten teen töitä" },
+    items: [
+      {
+        title: { en: "Next to the people who use it", fi: "Lähellä niitä, jotka sitä käyttävät" },
+        text: {
+          en: "I work beside the people the software is for, not behind a ticket queue. The best requirements come from watching someone do their job.",
+          fi: "Teen töitä niiden ihmisten vierellä, joille ohjelmisto tehdään, en tikettijonon takana. Parhaat vaatimukset syntyvät, kun näkee jonkun tekevän työtään.",
+        },
       },
-      "WoW Guild Progress Tracker": {},
-      "Unity 3D AI Assistant": {},
-      "Voice Guided Imaging": {},
-    },
-    cardLabels: {
-      source: "Lähdekoodi",
-      blog: "Blogi",
-      demo: "Demo",
-      readAbout: "Lue projektista",
-      readMore: "Lue lisää",
-      preview: "esikatselu",
-    },
-    translations: {
-      "AI Workshop Playground": {
-        description: "Workshop-käyttöön rakennettu tekoälypohjainen koodausympäristö, jossa luonnollisen kielen web-ideat muuttuvat muokattavaksi koodiksi live-esikatselulla",
-        features: [
-          "Yhdistää tekoälychatin, Monaco-koodieditorin ja live-esikatselun samaan työtilaan",
-          "Lisää workshop-sessiot kirjautumisella, käyttörajoilla ja opetustilanteisiin sopivalla käyttöönotolla",
-          "Tuottaa muokattavaa HTML-, CSS- ja JavaScript-koodia luonnollisen kielen pyynnöistä",
-        ],
+      {
+        title: { en: "A first version in days", fi: "Ensimmäinen versio päivissä" },
+        text: {
+          en: "A working prototype answers questions a meeting cannot. I ship something small early and let real use decide what comes next.",
+          fi: "Toimiva prototyyppi vastaa kysymyksiin, joihin palaveri ei pysty. Julkaisen jotain pientä aikaisin ja annan oikean käytön ratkaista, mitä tehdään seuraavaksi.",
+        },
       },
-      "WoW Guild Progress Tracker": {
-        description: "Full-stack-seurantatyökalu World of Warcraft -raidien etenemiseen: killalistat, WarcraftLogs-analytiikka, yhteisön veikkaukset ja live-tapahtumat",
-        features: [
-          "Seuraa useita kiltoja eri raid-tiereissä etenemislistojen avulla",
-          "Yhdistää WarcraftLogs-, Raider.IO-, Battle.net- ja Twitch-dataa",
-          "Sisältää veikkauskilpailut, kiltaprofiilit ja raid-suoritusten analytiikan",
-        ],
+      {
+        title: { en: "AI where it earns its place", fi: "Tekoälyä siellä, missä siitä on hyötyä" },
+        text: {
+          en: "Language models, speech, and vision are part of most things I build, and AI tools are part of how I build them. They go where they make the product better, and stay out where they don't.",
+          fi: "Kielimallit, puhe ja konenäkö ovat osa useimpia rakentamiani asioita, ja tekoälytyökalut ovat osa sitä, miten rakennan. Niitä käytetään siellä, missä ne parantavat tuotetta, eikä siellä, missä eivät.",
+        },
       },
-      "Unity 3D AI Assistant": {
-        description:
-          "Unityllä rakennettu 3D-tekoälyavustaja, jossa Ready Player Me -avatar keskustelee puheella, vastaa äänellä, luo kuvia ja pelaa webcamia hyödyntäviä minipelejä",
-        features: [
-          "Käyttää push-to-talk-puheohjausta, puhuttuja vastauksia ja animoituja avatar-eleitä",
-          "Tukee kuvien luontia ja muokkausta keskustelun kautta",
-          "Sisältää webcamilla toimivan kivi-paperi-sakset-pelin ja monikieliset keskustelut",
-        ],
+      {
+        title: { en: "I stay until it works", fi: "Pysyn mukana, kunnes se toimii" },
+        text: {
+          en: "Deployment is the middle, not the end. I stay through the rollout, the bug reports, and the second round of changes.",
+          fi: "Julkaisu on puoliväli, ei loppu. Pysyn mukana käyttöönotossa, vikailmoituksissa ja toisella muutoskierroksella.",
+        },
       },
-      "Voice Guided Imaging": {
-        description: "Selainpohjainen tekoälykuvatyökalu, jossa kuvia luodaan ja muokataan puhekomennoilla paikallisten ja pilvipohjaisten käsittelytilojen avulla",
-        features: [
-          "Tukee push-to-talk-komentoja kuvien luontiin ja muokkaukseen",
-          "Ohjaa työn joko pilvipalveluihin tai paikalliseen inferenssitaustaan",
-          "Sisältää sessiorajat, pysyvät galleriat ja jonotuksen etenemispäivitykset",
-        ],
-      },
-      "Voice AI Assistant Framework": {
-        description:
-          "Kattava puheavustajan runko, joka yhdistää puheentunnistuksen, puhesynteesin ja kielimallit muistinhallintaan vuorovaikutteisia, kontekstitietoisia keskusteluja varten",
-        features: [
-          "Yhdistää puheentunnistuksen, keskustelutekoälyn ja puhesynteesin",
-          "Tarjoaa joustavan puhekäyttöliittymän omien tekoälyavustajien rakentamiseen",
-          "Tavoitteena on integroitua eri alustoihin ja palveluihin puheohjattuja käyttötapauksia varten",
-        ],
-      },
-      "Whats AI Assistant": {
-        description: "WhatsAppiin integroitava tekoälychatbot-demo, joka käyttää Neonize (whatsmeow) -kehystä ja kielimalleja vastausten tuottamiseen",
-      },
-      "Fyr'alath Data Tracker": {
-        description: "Full-stack-sovellus WoW:n patch 10.2:n legendaarisen aseen valmistuskustannusten ja hankintadatan seurantaan",
-      },
-      "Personal Website": {
-        description: "Henkilökohtainen verkkosivusto, jossa on CV sekä tietoa minusta ja projekteistani",
-      },
-    },
+    ],
   },
   writing: {
-    eyebrow: "Kirjoitukset",
-    title: "Muistiinpanoja työn ääreltä",
-    archive: "Selaa blogiarkistoa",
-    empty: "Ei julkaistuja kirjoituksia vielä.",
-  },
-  timeline: {
-    ariaLabel: "Taustan esikatselu",
-    experienceEyebrow: "Kokemus",
-    experienceTitle: "Työhistoria",
-    experienceAction: "Katso työhistoria",
-    educationEyebrow: "Koulutus",
-    educationTitle: "Opinnot",
-    educationAction: "Tutustu opintoihin",
-    readMore: "Lue lisää",
-    readMoreAriaPrefix: "Lue lisää kohteesta",
+    title: { en: "Blog", fi: "Blogi" },
+    all: { en: "All posts", fi: "Kaikki kirjoitukset" },
   },
   contact: {
-    eyebrow: "Yhteys",
-    title: "Ota yhteyttä, jaa idea tai verkostoidutaan.",
-    text: "Kuulen mielelläni ihmisistä, jotka rakentavat jotain, opiskelevat teknologiaa, tekevät töitä tekoälyn parissa tai haluavat vaihtaa ajatuksia. Sähköposti toimii parhaiten; LinkedIn käy myös. Seinäjoella kahvi tai burgeri toimii aina.",
-    email: "Lähetä sähköpostia",
-    linkedin: "Verkostoidu LinkedInissä",
-    actionsLabel: "Yhteydenottotavat",
+    title: { en: "Contact", fi: "Yhteystiedot" },
+    text: {
+      en: "Email is the best way to reach me, LinkedIn works too. If you are in Seinäjoki, coffee or a burger also works.",
+      fi: "Sähköposti on paras tapa tavoittaa minut, LinkedIn käy myös. Jos olet Seinäjoella, kahvi tai burgeri käy aina.",
+    },
   },
 };
-
-export const homeCopy: Record<Locale, HomeCopy> = { en, fi };
 
 export const localizedExperience = {
   en: experience,
@@ -331,7 +158,7 @@ export const localizedExperience = {
     {
       ...experience[0],
       role: "Teknologiajohtaja",
-      period: "1/2026 - Nyt",
+      period: "Tammikuusta 2026",
       summary: "Johdan teknologiastrategiaa ja rakennan full-stack-alustaa, joka kattaa mobiilin, backendin, infrastruktuurin ja hallintatyökalut.",
       details: [
         "Vastaan arkkitehtuurista ja toteutuksesta SaaS-, B2B- ja B2C-tuotepinnoilla.",
@@ -341,7 +168,7 @@ export const localizedExperience = {
     {
       ...experience[1],
       role: "Tutkimusassistentti",
-      period: "6/2024 - 12/2025",
+      period: "Kesäkuu 2024 – joulukuu 2025",
       summary: "Työskentelin GPT Lab Seinäjoki -projektissa ja tutkin suurten kielimallien sekä soveltavan tekoälyn käyttötapoja paikallisille yrityksille.",
       details: [
         "Rakensin prototyyppejä, joissa hyödynnettiin kielimalleja, konenäköä, optimointia ja ohjelmistokehityksen työnkulkuja.",
@@ -351,7 +178,7 @@ export const localizedExperience = {
     {
       ...experience[2],
       role: "Ohjelmistosuunnittelija",
-      period: "4/2018 - 11/2022",
+      period: "Huhtikuu 2018 – marraskuu 2022",
       summary: "Kehitin Windows-työpöytäsovelluksia, sisäisiä työkaluja, käyttöliittymiä ja parametrointityönkulkuja.",
       details: [
         "Rakensin C#-, .NET Framework-, WinForms- ja WPF-sovelluksia teollisiin ohjelmistoympäristöihin.",
@@ -366,8 +193,8 @@ export const localizedEducation = {
   fi: [
     {
       ...education[0],
-      role: "Tekniikan maisteri - tietotekniikka",
-      period: "8/2023 - 12/2025",
+      role: "Tekniikan maisteri, tietotekniikka",
+      period: "Elokuu 2023 – joulukuu 2025",
       summary: "Painotus laajamittaisessa ohjelmistokehityksessä, ohjelmistotuotannon prosesseissa, projektinhallinnassa ja tietopohjaisissa web-järjestelmissä.",
       details: [
         "Tein diplomityön parhaalla arvosanalla.",
@@ -376,8 +203,8 @@ export const localizedEducation = {
     },
     {
       ...education[1],
-      role: "Insinööri (AMK) - tietotekniikka",
-      period: "9/2015 - 5/2019",
+      role: "Insinööri (AMK), tietotekniikka",
+      period: "Syyskuu 2015 – toukokuu 2019",
       summary: "Erikoistuin ohjelmointiin ja ohjelmistokehitykseen rakentamalla käytännön mobiili- ja työpöytäsovelluksia.",
       details: [
         "Valmistuin painotetulla keskiarvolla 4,24 asteikolla 0-5.",

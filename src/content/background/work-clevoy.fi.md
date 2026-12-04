@@ -5,7 +5,7 @@ translationKey: "work-clevoy"
 routeSlug: "clevoy"
 organization: "Clevoy"
 role: "Teknologiajohtaja"
-period: "1/2026 - Nyt"
+period: "Tammikuusta 2026"
 logo: "/assets/clevoy_full.webp"
 url: "https://clevoy.io"
 summary: "Johdan teknologiastrategiaa ja rakennan full-stack-alustaa, joka kattaa mobiilin, backendin, infrastruktuurin ja hallintatyökalut."
@@ -16,18 +16,10 @@ tags: ["Flutter", "Backend", "Infrastruktuuri", "Tuote"]
 draft: false
 ---
 
-## Luonnoksen avaus
+Aloitin Clevoyn teknologiajohtajana vuoden 2026 alussa. Clevoy on pieni yritys, joten teknologiajohtajan titteli kattaa kaiken arkkitehtuuripäätöksistä rikkinäisen buildin korjaamiseen iltayhdeltätoista.
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Tämä paikkateksti varaa tilan pidemmälle kirjoitukselle Clevoystä, teknologiajohtajan roolista ja siitä, miten tuotesuunta muutetaan rakennettavaksi, julkaistavaksi ja ylläpidettäväksi järjestelmäksi.
+Työni on muuttaa liiketoiminnan tarpeet alustaksi, joka toimii: Flutterilla tehty mobiilisovellus, sen takana oleva backend ja infrastruktuuri sekä hallintatyökalut, joita tiimi käyttää joka päivä. Sama alusta palvelee monenlaisia asiakkaita kuluttajista yritysasiakkaisiin, joten iso osa työstä on pitää yksi koodikanta rehellisenä erilaisten tarpeiden keskellä.
 
-Valmis versio voi avata konkreettisella tilanteella: mitä tuote tarvitsi, miltä tekninen kokonaisuus näytti ja miten rooli yhdisti strategian, arkkitehtuurin, toteutuksen, infrastruktuurin ja toimituksen.
+Eniten nautin siitä, kuinka lyhyt matka on keskustelusta julkaistuun muutokseen. Istun suunnittelussa liiketoimintaa pyörittävien ihmisten kanssa, kirjoitan ison osan koodista itse ja seuraan sitten, miten muutos käyttäytyy tuotannossa. Tekoälytyökalut ovat osa jokaista työpäivääni, sekä tuotteen sisällä että siinä, kuinka nopeasti pieni tiimi pystyy liikkumaan.
 
-## Täydennettävä tausta
-
-Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Tähän kohtaan voi kirjoittaa työn käytännön yksityiskohdista: mobiilisovelluksista, backend-palveluista, hallintatyökaluista, käyttöönotosta, kustannusvalinnoista ja alustaa muovanneista kompromisseista.
-
-Tämä on myös hyvä paikka konkreettiselle esimerkille. Myöhempi luonnos voi kuvata yhden tuotepäätöksen, yhden teknisen rajoitteen ja yhden tilanteen, jossa koko järjestelmän näkeminen muutti lopputulosta.
-
-## Muistiinpanot lopulliseen versioon
-
-Curabitur facilisis, mi at gravida pretium, neque lorem fermentum nunc, vitae luctus ipsum lorem sed sem. Lopetus voi keskittyä siihen, mitä teknologiajohtaminen tarkoitti käytännössä: pysymistä lähellä toteutusta, päätöksiä operoinnin todellisuus huomioiden ja tuotteen pitämistä ymmärrettävänä sen kasvaessa.
+Tämä on myös ensimmäinen rooli, jossa kustannukset ovat minun ongelmani. Sellaisen infrastruktuurin valitseminen, johon pienellä yrityksellä on varaa ja jonka pystyn pitämään käynnissä ilman erillistä ylläpitotiimiä, on ollut todellinen oppitunti.

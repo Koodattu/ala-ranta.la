@@ -1,5 +1,196 @@
 ---
-import HomePage from "../components/HomePage.astro";
+import { getCollection } from "astro:content";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PostCard from "../components/PostCard.astro";
+import ProjectCard from "../components/ProjectCard.astro";
+import T from "../components/T.astro";
+import Timeline from "../components/Timeline.astro";
+import { groupBlogPostTranslations } from "../blog";
+import { homeCopy as copy } from "../data/home";
+import { education, experience, profile } from "../data/profile";
+import projectsData from "../data/projects.json";
+import { getBackgroundDetailHref, type Project } from "../utils";
+
+const selectedProjectTitles = ["Niilo22.dev", "WoW Guild Progress Tracker", "AI Workshop Playground"];
+const selectedProjects = selectedProjectTitles
+  .map((title) => (projectsData.projects as Project[]).find((project) => project.title === title))
+  .filter((project): project is Project => Boolean(project));
+const postGroups = groupBlogPostTranslations(await getCollection("blog", ({ data }) => !data.draft)).slice(0, 3);
+const linkedinUrl = profile.socials.find((social) => social.label === "LinkedIn")?.href ?? "/";
+const [currentJob, ...previousJobs] = experience;
+const previousGroups = [
+  { kind: "work" as const, items: previousJobs, label: { en: "Work", fi: "Työ" } },
+  { kind: "education" as const, items: education, label: { en: "Studies", fi: "Opinnot" } },
+];
 ---
 
-<HomePage locale="en" />
+<BaseLayout>
+  <main>
+    <section class="hero section-shell" aria-labelledby="intro-title">
+      <div class="hero-copy">
+        <h1 id="intro-title">{profile.name}</h1>
+        <p class="hero-statement"><T text={copy.hero.statement} /></p>
+        {copy.hero.lede.map((paragraph) => <p class="hero-lede"><T text={paragraph} /></p>)}
+        <div class="hero-actions">
+          <a class="button button-primary" href="#projects"><T text={copy.hero.actions.projects} /></a>
+          <a class="button" href={`mailto:${profile.email}`}><T text={copy.hero.actions.email} /></a>
+          <a class="button" href={linkedinUrl} target="_blank" rel="noreferrer">
+            <img class="button-logo" src="/assets/linkedin.webp" alt="" />
+            LinkedIn
+          </a>
+          <a class="button button-quiet" href={profile.cv.fi} data-language-href-en={profile.cv.en} data-language-href-fi={profile.cv.fi} data-astro-prefetch="false">
+            <T text={copy.hero.actions.cv} />
+          </a>
+          {postGroups.length > 0 && <a class="button button-quiet" href="/blog/"><T text={copy.hero.actions.blog} /></a>}
+        </div>
+      </div>
+      <div class="photo-stack" aria-hidden="true">
+        <div class="photo-card photo-card-left"><img src="/assets/ucs_profile.webp" alt="" decoding="async" /></div>
+        <div class="photo-card photo-card-center"><img src="/assets/big-photo.png" alt="" decoding="async" fetchpriority="high" /></div>
+        <div class="photo-card photo-card-right"><img src="/assets/farming_profile.png" alt="" decoding="async" /></div>
+      </div>
+      <dl class="hero-proof">
+        <div>
+          <dt><T text={copy.hero.proof.current} /></dt>
+          <dd class="proof-logo-list">
+            <a class="proof-logo proof-logo-wide" href={getBackgroundDetailHref("work", currentJob)} aria-label={currentJob.organization}>
+              <img src={currentJob.logo} alt="" />
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt><T text={copy.hero.proof.previous} /></dt>
+          <dd class="proof-logo-list">
+            {previousGroups.map(({ kind, items, label }) => (
+              <span class="proof-logo-group">
+                <span class="proof-logo-group-icon" aria-hidden="true">
+                  {kind === "work" ? (
+                    <svg viewBox="0 0 24 24">
+                      <path d="M10 5a3 3 0 0 0-3 3H5a2 2 0 0 0-2 2v3.2c2.55 1.05 5.54 1.58 9 1.58s6.45-.53 9-1.58V10a2 2 0 0 0-2-2h-2a3 3 0 0 0-3-3h-4Zm0 2h4a1 1 0 0 1 1 1H9a1 1 0 0 1 1-1Z" />
+                      <path d="M21 15.31V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.69c2.65.98 5.64 1.47 9 1.47s6.35-.49 9-1.47Z" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12 3 2 8.5 12 14l8-4.4V15h2V8.5L12 3Z" />
+                      <path d="M6 12.08V16c0 2.21 2.69 4 6 4s6-1.79 6-4v-3.92l-6 3.3-6-3.3Z" />
+                    </svg>
+                  )}
+                </span>
+                {items.map((item) => (
+                  <a
+                    class="proof-logo"
+                    href={getBackgroundDetailHref(kind, item)}
+                    aria-label={`${item.organization}, ${label.fi}`}
+                    data-language-aria-en={`${item.organization}, ${label.en}`}
+                    data-language-aria-fi={`${item.organization}, ${label.fi}`}
+                  >
+                    <img src={item.logo} alt="" />
+                  </a>
+                ))}
+              </span>
+            ))}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="section-shell" aria-labelledby="focus-title">
+      <h2 id="focus-title" class="section-title"><T text={copy.focus.title} /></h2>
+      <div class="focus-grid">
+        {copy.focus.items.map((item) =>
+          item.href ? (
+            <a class="focus-card focus-card-link" href={item.href}>
+              <h3><T text={item.title} /></h3>
+              <p><T text={item.text} /></p>
+            </a>
+          ) : (
+            <div class="focus-card">
+              <h3><T text={item.title} /></h3>
+              <p><T text={item.text} /></p>
+            </div>
+          )
+        )}
+      </div>
+    </section>
+
+    <section class="section-shell" id="projects" aria-labelledby="projects-title">
+      <a class="section-heading heading-link" href="/projects/">
+        <h2 id="projects-title"><T text={copy.projects.title} /></h2>
+        <span class="heading-link-action"><T text={copy.projects.all} /><svg class="heading-link-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg></span>
+      </a>
+      <div class="work-grid">
+        {selectedProjects.map((project) => <ProjectCard project={project} />)}
+      </div>
+    </section>
+
+    <section class="section-shell split-section" aria-labelledby="work-title">
+      <div class="sticky-heading">
+        <a class="heading-link heading-link-stacked" href="/work/">
+          <h2 id="work-title"><T text={copy.work.title} /></h2>
+          <span class="heading-link-action"><T text={copy.work.all} /><svg class="heading-link-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg></span>
+        </a>
+      </div>
+      <Timeline kind="work" compact />
+    </section>
+
+    <section class="section-shell split-section" aria-labelledby="studies-title">
+      <div class="sticky-heading">
+        <a class="heading-link heading-link-stacked" href="/education/">
+          <h2 id="studies-title"><T text={copy.studies.title} /></h2>
+          <span class="heading-link-action"><T text={copy.studies.all} /><svg class="heading-link-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg></span>
+        </a>
+      </div>
+      <Timeline kind="education" compact />
+    </section>
+
+    <section class="section-shell" aria-labelledby="thread-title">
+      <h2 id="thread-title" class="section-title"><T text={copy.thread.title} /></h2>
+      <ol class="career-thread">
+        {copy.thread.steps.map((step) => (
+          <li class="career-step">
+            <p class="meta"><T text={step.year} /></p>
+            <h3><T text={step.title} /></h3>
+            <p><T text={step.text} /></p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="section-shell split-section" aria-labelledby="approach-title">
+      <div class="sticky-heading">
+        <h2 id="approach-title" class="split-title"><T text={copy.approach.title} /></h2>
+      </div>
+      <dl class="approach-list">
+        {copy.approach.items.map((item) => (
+          <div class="approach-item">
+            <dt><T text={item.title} /></dt>
+            <dd><T text={item.text} /></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    {
+      postGroups.length > 0 && (
+        <section class="section-shell home-writing" aria-labelledby="writing-title">
+          <a class="section-heading heading-link" href="/blog/">
+            <h2 id="writing-title"><T text={copy.writing.title} /></h2>
+            <span class="heading-link-action"><T text={copy.writing.all} /><svg class="heading-link-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7" /><path d="M9 7h8v8" /></svg></span>
+          </a>
+          <div class="post-grid">
+            {postGroups.map((translations) => <PostCard translations={translations} />)}
+          </div>
+        </section>
+      )
+    }
+
+    <section class="section-shell contact-section" aria-labelledby="contact-title">
+      <h2 id="contact-title"><T text={copy.contact.title} /></h2>
+      <p class="contact-text"><T text={copy.contact.text} /></p>
+      <p class="contact-links">
+        <a class="contact-email" href={`mailto:${profile.email}`}>{profile.email}</a>
+        <a href={linkedinUrl} target="_blank" rel="noreferrer">LinkedIn</a>
+      </p>
+    </section>
+  </main>
+</BaseLayout>

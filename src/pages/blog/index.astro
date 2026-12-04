@@ -8,31 +8,23 @@ const postGroups = groupBlogPostTranslations(await getCollection("blog", ({ data
 ---
 
 <BaseLayout
-  title="Blog"
+  title={{ en: "Blog", fi: "Blogi" }}
   description="Longer-form writing by Juha Ala-Rantala about software projects, product decisions, and lessons learned while building."
 >
   <main>
-    <section class="page-hero section-shell reveal">
-      <p class="eyebrow">
+    <section class="page-hero section-shell">
+      <h1>
         <span data-language-copy="en">Blog</span>
         <span data-language-copy="fi">Blogi</span>
-      </p>
-      <h1>
-        <span data-language-copy="en">Notes on projects, products, and software work</span>
-        <span data-language-copy="fi">Muistiinpanoja projekteista, tuotteista ja ohjelmistotyöstä</span>
       </h1>
       <p>
-        <span data-language-copy="en">
-          Longer-form writing about the things I build, the choices behind them, and what I learn along the way.
-        </span>
-        <span data-language-copy="fi">
-          Pidempiä kirjoituksia rakentamistani asioista, niiden taustalla olevista valinnoista ja matkan varrella opitusta.
-        </span>
+        <span data-language-copy="en">Longer write-ups about the things I build and what I learn along the way.</span>
+        <span data-language-copy="fi">Pidempiä kirjoituksia rakentamistani asioista ja siitä, mitä matkalla opin.</span>
       </p>
     </section>
 
     <section class="section-shell blog-list-section">
-      <div class="post-grid" data-reveal-group>
+      <div class="post-grid">
         {postGroups.length > 0 ? postGroups.map((translations) => <PostCard translations={translations} />) : (
           <p>
             <span data-language-copy="en">No published posts yet.</span>

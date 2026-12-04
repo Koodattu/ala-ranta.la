@@ -8,34 +8,29 @@ const projects = sortNewestProjects(projectsData.projects as Project[]);
 ---
 
 <BaseLayout
-  title="Projects"
+  title={{ en: "Projects", fi: "Projektit" }}
   description="A collection of software projects by Juha Ala-Rantala, including full-stack apps, AI experiments, desktop tools, mobile apps, and static websites."
 >
   <main>
-    <section class="page-hero section-shell reveal">
-      <p class="eyebrow">
+    <section class="page-hero section-shell">
+      <h1>
         <span data-language-copy="en">Projects</span>
         <span data-language-copy="fi">Projektit</span>
-      </p>
-      <h1>
-        <span data-language-copy="en">Software projects, experiments, and shipped tools</span>
-        <span data-language-copy="fi">Ohjelmistoprojekteja, kokeiluja ja julkaistuja työkaluja</span>
       </h1>
       <p>
         <span data-language-copy="en">
           Things I have built over the years: AI tools, game and stream utilities, mobile apps, dashboards, and small
-          websites. Open the code, read the write-up when one exists, or try the live demo if it is still online.
+          websites. Most have source code on GitHub, and some still have a live demo.
         </span>
         <span data-language-copy="fi">
-          Vuosien varrella rakentamiani asioita: tekoälytyökaluja, peli- ja striimiapuohjelmia, mobiilisovelluksia,
-          dashboardeja ja pieniä verkkosivustoja. Avaa lähdekoodi, lue kirjoitus kun sellainen on olemassa tai kokeile
-          demoa, jos se on yhä verkossa.
+          Vuosien varrella rakentamiani asioita: tekoälytyökaluja, peli- ja striimityökaluja, mobiilisovelluksia,
+          dashboardeja ja pieniä verkkosivustoja. Useimpien lähdekoodi on GitHubissa, ja osalla on yhä toimiva demo.
         </span>
       </p>
     </section>
 
     <section class="section-shell project-list-shell">
-      <div class="project-list" data-project-list data-reveal-group>
+      <div class="project-list">
         {projects.map((project) => <ProjectCard project={project} />)}
       </div>
     </section>

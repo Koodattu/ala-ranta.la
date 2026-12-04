@@ -37,4 +37,17 @@ const background = defineCollection({
   }),
 });
 
-export const collections = { blog, background };
+// Longer write-up for a project page, one file per language: <project slug>.<lang>.md
+const projects = defineCollection({
+  loader: glob({
+    base: "./src/content/projects",
+    pattern: "**/[^_]*.{md,mdx}",
+    // Keep the language suffix in the id ("niilo22-dev.fi"); the default id drops the dot.
+    generateId: ({ entry }) => entry.replace(/\.mdx?$/, ""),
+  }),
+  schema: z.object({
+    lang: z.enum(["en", "fi"]),
+  }),
+});
+
+export const collections = { blog, background, projects };

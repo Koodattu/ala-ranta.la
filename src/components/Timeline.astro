@@ -1,86 +1,58 @@
 ---
+import T from "./T.astro";
 import TechTag from "./TechTag.astro";
-import { getBackgroundDetailHref, type BackgroundDetailKind, type BackgroundItem } from "../utils";
+import { localizedEducation, localizedExperience } from "../data/home";
+import { getBackgroundDetailHref, getBackgroundSlug, type BackgroundDetailKind } from "../utils";
 
 interface Props {
-  items: BackgroundItem[];
+  kind: BackgroundDetailKind;
+  /** Home page variant: period, role, organization and summary only. */
   compact?: boolean;
-  readMoreLabel?: string;
-  readMoreAriaPrefix?: string;
-  detailKind?: BackgroundDetailKind;
 }
 
-const { items, compact = false, readMoreLabel = "Read more", readMoreAriaPrefix = "Read more about", detailKind = "work" } = Astro.props;
-const getCompactDates = (period: string) => {
-  const [start, end = ""] = period.split(" - ");
-  return { start, end };
-};
+const { kind, compact = false } = Astro.props;
+const localized = kind === "work" ? localizedExperience : localizedEducation;
+const items = localized.en.map((en, index) => ({ en, fi: localized.fi[index] ?? en }));
 ---
 
-<ol class:list={["timeline-list", compact && "timeline-list-compact"]} data-reveal-group={!compact ? true : undefined}>
-  {items.map((item) => {
-    const dates = getCompactDates(item.period);
-    const detailHref = getBackgroundDetailHref(detailKind, item);
-
-    return (
-      <li class="timeline-item" data-reveal={compact ? true : undefined}>
-        {compact && (
-          <>
-            <p class="timeline-date timeline-date-start">{dates.end}</p>
-            <p class="timeline-date timeline-date-end">{dates.start}</p>
-          </>
-        )}
-        <div class:list={["timeline-marker", compact && "timeline-marker-start"]} aria-hidden="true"></div>
-        {compact && <div class="timeline-marker timeline-marker-end" aria-hidden="true"></div>}
-        <div class="timeline-content timeline-content-clickable">
-          <a class="timeline-card-link" href={detailHref} aria-label={`${readMoreAriaPrefix} ${item.organization}`}></a>
-          <div class="timeline-heading">
-            <div>
-              {compact ? (
-                <div class="timeline-title-block">
-                  <h3>{item.role}</h3>
-                  <a href={item.url} target="_blank" rel="noreferrer">{item.organization}</a>
-                </div>
-              ) : (
-                <>
-                  <p class="timeline-period">{item.period}</p>
-                  <h3>{item.role}</h3>
-                  <a href={item.url} target="_blank" rel="noreferrer">{item.organization}</a>
-                </>
-              )}
-            </div>
-            <img
-              class:list={["timeline-logo", item.logo.includes("clevoy") && "timeline-logo-wide"]}
-              src={item.logo}
-              alt={`${item.organization} logo`}
-              loading="lazy"
-            />
-          </div>
-          {compact && (
-            <>
-              <p>{item.summary}</p>
-              <span class="timeline-read-more" aria-hidden="true">
-                <span>{readMoreLabel}</span>
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M5 12h14" />
-                  <path d="m13 6 6 6-6 6" />
-                </svg>
-              </span>
-            </>
-          )}
-          {!compact && (
-            <>
-              <p>{item.summary}</p>
-              <ul class="feature-list">
-                {item.details.map((detail) => <li>{detail}</li>)}
-              </ul>
-              <div class="tag-list">
-                {item.tags.map((tag) => <TechTag tag={tag} muted />)}
-              </div>
-            </>
-          )}
+<ol class:list={["timeline-list", compact && "timeline-list-compact"]}>
+  {items.map(({ en, fi }) => (
+    <li class="timeline-item">
+      <a
+        class="timeline-card-link"
+        href={getBackgroundDetailHref(kind, en)}
+        aria-label={`Lue lisää: ${en.organization}`}
+        data-language-aria-en={`Read more about ${en.organization}`}
+        data-language-aria-fi={`Lue lisää: ${en.organization}`}
+      ></a>
+      <div class="timeline-heading">
+        <div>
+          <p class="meta"><T text={{ en: en.period, fi: fi.period }} /></p>
+          <h3><T text={{ en: en.role, fi: fi.role }} /></h3>
+          <a class="timeline-org" href={en.url} target="_blank" rel="noreferrer">{en.organization}</a>
         </div>
-      </li>
-    );
-  })}
+        <img
+          class:list={["timeline-logo", en.logo.includes("clevoy") && "timeline-logo-wide"]}
+          src={en.logo}
+          alt=""
+          loading="lazy"
+          style={`view-transition-name: vt-org-${kind}-${getBackgroundSlug(en)};`}
+        />
+      </div>
+      <p><T text={{ en: en.summary, fi: fi.summary }} /></p>
+      {!compact && (
+        <>
+          <ul class="feature-list" data-language-block="en">
+            {en.details.map((detail) => <li>{detail}</li>)}
+          </ul>
+          <ul class="feature-list" data-language-block="fi">
+            {fi.details.map((detail) => <li>{detail}</li>)}
+          </ul>
+          <div class="tag-list">
+            {en.tags.map((tag) => <TechTag tag={tag} />)}
+          </div>
+        </>
+      )}
+    </li>
+  ))}
 </ol>

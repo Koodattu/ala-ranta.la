@@ -1,14 +1,14 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import T from "../components/T.astro";
 ---
 
-<BaseLayout title="Page not found" description="The requested page could not be found." noIndex>
+<BaseLayout title={{ en: "Page not found", fi: "Sivua ei löytynyt" }} description="The requested page could not be found." noIndex>
   <main>
-    <section class="page-hero section-shell not-found reveal">
-      <p class="eyebrow">404</p>
-      <h1>Page not found</h1>
-      <p>The page may have moved during the v2 rebuild.</p>
-      <a class="button button-primary" href="/">Go home</a>
+    <section class="page-hero section-shell not-found">
+      <h1><T text={{ en: "Page not found", fi: "Sivua ei löytynyt" }} /></h1>
+      <p><T text={{ en: "This page does not exist or has moved.", fi: "Sivua ei ole olemassa tai se on siirretty." }} /></p>
+      <a class="button button-primary" href="/"><T text={{ en: "Go to home page", fi: "Siirry etusivulle" }} /></a>
     </section>
   </main>
 </BaseLayout>

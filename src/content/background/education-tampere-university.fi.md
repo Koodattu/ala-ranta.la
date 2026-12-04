@@ -4,8 +4,8 @@ lang: fi
 translationKey: "education-tampere-university"
 routeSlug: "tampere-university"
 organization: "Tampereen yliopisto"
-role: "Tekniikan maisteri - tietotekniikka"
-period: "8/2023 - 12/2025"
+role: "Tekniikan maisteri, tietotekniikka"
+period: "Elokuu 2023 – joulukuu 2025"
 logo: "/assets/tuni.webp"
 url: "https://www.tuni.fi/fi"
 summary: "Painotus laajamittaisessa ohjelmistokehityksessä, ohjelmistotuotannon prosesseissa, projektinhallinnassa ja tietopohjaisissa web-järjestelmissä."
@@ -16,18 +16,10 @@ tags: ["Ohjelmistotuotanto", "Projektinhallinta", "Web-järjestelmät"]
 draft: false
 ---
 
-## Luonnoksen avaus
+Suoritin tekniikan maisterin tutkinnon tietotekniikasta Tampereen yliopistossa vuosina 2023–2025, enimmäkseen töiden ohessa. Usean vuoden työkokemus muutti tapaani opiskella: tiesin, mihin ongelmiin halusin vastauksia.
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Tämä paikkateksti varaa tilan pidemmälle kirjoitukselle Tampereen yliopiston maisteriopinnoista ja siirtymästä laajempiin ohjelmistotuotannon kysymyksiin.
+Painopiste oli laajamittaisessa ohjelmistokehityksessä: ohjelmistoprosesseissa, projektinhallinnassa ja tietopohjaisten web-järjestelmien suunnittelussa. Hyödyllisimpiä olivat kurssit siitä, miten ohjelmisto-organisaatiot oikeasti toimivat, koska ne antoivat nimet ja tutkimuspohjan asioille, joita olin nähnyt Prima Powerilla ymmärtämättä miksi.
 
-Valmis versio voi aloittaa opintojen kontekstista: ohjelmistotuotannosta, projektinhallinnasta, prosessiajattelusta, tietopohjaisista web-järjestelmistä ja käytännön yhteydestä akateemisen työn sekä teollisen ohjelmistotoimituksen välillä.
+Opinnot limittyivät tutkimustyöhöni GPT Labissa, ja ne ruokkivat toisiaan. Tutkimus antoi oikeita ongelmia, joihin teoriaa sovelsi, ja teoria antoi parempia tapoja arvioida sitä, mitä rakensimme. Diplomityöni arvioitiin parhaalla arvosanalla.
 
-## Täydennettävä tausta
-
-Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Tähän kohtaan voi kirjoittaa kursseista, teemoista ja projekteista, jotka selittävät tutkintoa parhaiten. Hyödyllinen näkökulma on se, miten tekniset päätökset liittyvät suunnitteluun, koordinointiin, ylläpitoon ja pitkäikäiseen ohjelmistotyöhön.
-
-Osiossa voi kuvata myös diplomityön yleisellä tasolla. Myöhemmän luonnoksen pitäisi selittää aihe, miksi sillä oli merkitystä ja mikä teki työstä niin vahvan, että se sai parhaan arvosanan.
-
-## Muistiinpanot lopulliseen versioon
-
-Curabitur facilisis, mi at gravida pretium, neque lorem fermentum nunc, vitae luctus ipsum lorem sed sem. Lopetus voi pohtia, mitä tutkinto muutti: ongelmien rajaamista, näytön arviointia, projektiajattelua tai tapaa kirjoittaa käytännön insinöörityö selkeäksi.
+Jos pitäisi tiivistää, tutkinto ei opettanut minua koodaamaan. Se opetti ajattelemaan ohjelmistoa asiana, jota organisaatio rakentaa ja ylläpitää yhdessä vuosien ajan.

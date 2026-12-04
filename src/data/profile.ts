@@ -1,7 +1,6 @@
 export const profile = {
   name: "Juha Ala-Rantala",
   siteName: "Ala-Ranta.la",
-  handle: "_Rantala",
   role: "Software engineer, CTO, and builder of practical AI products",
   location: "Seinäjoki, Finland",
   email: "juha@ala-ranta.la",
@@ -19,49 +18,11 @@ export const profile = {
   ],
 };
 
-export const focusAreas = [
-  {
-    title: "Product engineering",
-    text: "Designing, building, deploying, and maintaining complete software products from mobile clients to backend systems.",
-  },
-  {
-    title: "Applied AI",
-    text: "Exploring language, vision, speech, and local-model workflows that solve concrete user and business problems.",
-  },
-  {
-    title: "Pragmatic systems",
-    text: "Keeping architecture understandable, costs visible, and delivery focused on the next useful improvement.",
-  },
-];
-
-export const skillGroups = [
-  {
-    title: "Languages",
-    skills: ["C#", "Java", "Python", "JavaScript", "TypeScript", "Dart", "C++"],
-  },
-  {
-    title: "Frontend",
-    skills: ["HTML", "CSS", "Astro", "React", "Flutter", "WPF", "WinForms"],
-  },
-  {
-    title: "Backend",
-    skills: [".NET", "Spring Boot", "Flask", "Node.js", "PostgreSQL", "SQL Server", "MongoDB"],
-  },
-  {
-    title: "Tools",
-    skills: ["Git", "Docker", "GitHub", "VS Code", "IntelliJ IDEA", "Jira", "Unity", "Blender"],
-  },
-  {
-    title: "AI",
-    skills: ["Language models", "Vision", "Diffusion", "Speech-to-text", "Text-to-speech"],
-  },
-];
-
 export const experience = [
   {
     organization: "Clevoy",
     role: "Chief Technology Officer",
-    period: "Jan 2026 - Present",
+    period: "Since Jan 2026",
     logo: "/assets/clevoy_full.webp",
     url: "https://clevoy.io",
     summary: "Leading technology strategy and building a full-stack platform spanning mobile, backend, infrastructure, and administrative tools.",
@@ -74,7 +35,7 @@ export const experience = [
   {
     organization: "Tampere University",
     role: "Research Assistant",
-    period: "Jun 2024 - Dec 2025",
+    period: "Jun 2024 – Dec 2025",
     logo: "/assets/tuni.webp",
     url: "https://www.tuni.fi/en",
     summary: "Worked on the GPT Lab Seinäjoki project, researching applications of large language models and applied AI for local companies.",
@@ -87,7 +48,7 @@ export const experience = [
   {
     organization: "Prima Power",
     role: "Software Designer",
-    period: "Apr 2018 - Nov 2022",
+    period: "Apr 2018 – Nov 2022",
     logo: "/assets/prima-power.webp",
     url: "https://www.primapower.com/en",
     summary: "Developed Windows desktop applications, internal tools, machine interfaces, and parametrization workflows.",
@@ -102,8 +63,8 @@ export const experience = [
 export const education = [
   {
     organization: "Tampere University",
-    role: "Master of Science - Information Technology",
-    period: "Aug 2023 - Dec 2025",
+    role: "Master of Science in Information Technology",
+    period: "Aug 2023 – Dec 2025",
     logo: "/assets/tuni.webp",
     url: "https://www.tuni.fi/en",
     summary: "Focused on large-scale software development, software production processes, project management, and information-based web systems.",
@@ -112,8 +73,8 @@ export const education = [
   },
   {
     organization: "Seinäjoki University of Applied Sciences",
-    role: "Bachelor of Engineering - Information Technology",
-    period: "Sep 2015 - May 2019",
+    role: "Bachelor of Engineering in Information Technology",
+    period: "Sep 2015 – May 2019",
     logo: "/assets/seamk.webp",
     url: "https://www.seamk.fi/en",
     summary: "Specialized in programming and software development while building practical mobile and desktop applications.",

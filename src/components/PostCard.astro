@@ -17,7 +17,7 @@ const { post, translations: providedTranslations } = Astro.props;
 const translations = providedTranslations ?? (post ? { [post.data.lang]: post } : {});
 const enPost = getPreferredBlogPost(translations, "en");
 const fiPost = getPreferredBlogPost(translations, "fi");
-const defaultPost = enPost ?? fiPost;
+const defaultPost = fiPost ?? enPost;
 const enHref = getBlogPostHrefForLocale(translations, "en");
 const fiHref = getBlogPostHrefForLocale(translations, "fi");
 ---
@@ -26,14 +26,14 @@ const fiHref = getBlogPostHrefForLocale(translations, "fi");
   <article class="post-card">
     <a
       class="post-card-link"
-      href={enHref}
-      aria-label={`Read ${enPost?.data.title ?? defaultPost.data.title}`}
+      href={fiHref}
+      aria-label={`Lue ${fiPost?.data.title ?? defaultPost.data.title}`}
       data-language-aria-en={`Read ${enPost?.data.title ?? defaultPost.data.title}`}
       data-language-aria-fi={`Lue ${fiPost?.data.title ?? defaultPost.data.title}`}
       data-language-href-en={enHref}
       data-language-href-fi={fiHref}
     >
-      <p class="post-meta">
+      <p class="meta">
         <span data-language-copy="en">{formatDateForLocale(enPost?.data.pubDate ?? defaultPost.data.pubDate, "en")}</span>
         <span data-language-copy="fi">{formatDateForLocale(fiPost?.data.pubDate ?? defaultPost.data.pubDate, "fi")}</span>
       </p>
@@ -51,14 +51,6 @@ const fiHref = getBlogPostHrefForLocale(translations, "fi");
       <div class="tag-list" data-language-block="fi">
         {(fiPost?.data.tags ?? defaultPost.data.tags).map((tag) => <TechTag tag={tag} muted />)}
       </div>
-      <span class="timeline-read-more post-card-read-more" aria-hidden="true">
-        <span data-language-copy="en">Read post</span>
-        <span data-language-copy="fi">Lue kirjoitus</span>
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M5 12h14" />
-          <path d="m13 6 6 6-6 6" />
-        </svg>
-      </span>
     </a>
   </article>
 )}

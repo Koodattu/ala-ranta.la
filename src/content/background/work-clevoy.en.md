@@ -5,7 +5,7 @@ translationKey: "work-clevoy"
 routeSlug: "clevoy"
 organization: "Clevoy"
 role: "Chief Technology Officer"
-period: "Jan 2026 - Present"
+period: "Since Jan 2026"
 logo: "/assets/clevoy_full.webp"
 url: "https://clevoy.io"
 summary: "Leading technology strategy and building a full-stack platform spanning mobile, backend, infrastructure, and administrative tools."
@@ -16,18 +16,10 @@ tags: ["Flutter", "Backend", "Infrastructure", "Product"]
 draft: false
 ---
 
-## Opening draft
+I joined Clevoy as CTO at the start of 2026. Clevoy is a small company, which means the CTO title covers everything from architecture decisions to fixing the build at eleven at night.
 
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. This placeholder post is reserved for a longer writeup about Clevoy, the CTO role, and the work of turning product direction into a system that can be built, shipped, and maintained.
+My job is to turn what the business needs into a platform that works: a mobile app built with Flutter, the backend and infrastructure behind it, and the admin tools the team uses every day. The same platform serves several kinds of customers, from individual consumers to business accounts, so a lot of the work is keeping one codebase honest across different needs.
 
-The finished version can open with the concrete setting: what the product needed, what the technical surface looked like, and how the role connected strategy, architecture, implementation, infrastructure, and delivery.
+The part I enjoy most is the distance between a conversation and a shipped change. I sit in the planning with the people who run the business, write a lot of the code myself, and then watch how the change behaves in production. AI tools are part of how I work every day, both inside the product and in how fast a small team can move.
 
-## Context to fill in
-
-Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia curae. Use this section for the practical details behind the work: mobile clients, backend services, administrative tooling, deployment, cost decisions, and the tradeoffs that shaped the platform.
-
-This is also a good place to add a specific example. A future draft could describe one product decision, one technical constraint, and one moment where keeping the whole system in view changed the outcome.
-
-## Notes for the final version
-
-Curabitur facilisis, mi at gravida pretium, neque lorem fermentum nunc, vitae luctus ipsum lorem sed sem. The closing section can focus on what technical leadership meant in practice: staying close to the build, making decisions with operational reality in mind, and keeping the product understandable as it grows.
+It is also the first role where cost is my problem. Picking infrastructure that a small company can afford, and that I can keep running without a dedicated operations team, has been a real education.

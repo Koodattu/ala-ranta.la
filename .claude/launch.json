@@ -7,6 +7,12 @@
       "runtimeArgs": ["--prefix", "/Users/koodattu/Documents/GitHub/ala-ranta.la/.claude/worktrees/site-redesign", "run", "dev", "--", "--port", "4322"],
       "port": 4322,
       "autoPort": false
+    },
+    {
+      "name": "astro-dev-local",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["astro", "dev", "--port", "4323"],
+      "port": 4323
     }
   ]
 }

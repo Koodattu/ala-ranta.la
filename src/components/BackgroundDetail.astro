@@ -2,6 +2,7 @@
 import { render } from "astro:content";
 import DetailBackNav from "./DetailBackNav.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { getBackgroundSlug } from "../utils";
 import {
   backgroundLocales,
   getPreferredBackgroundEntry,
@@ -23,6 +24,8 @@ if (!entry) {
   throw new Error(`Missing ${kind} background entry.`);
 }
 
+const hasWriteup = (localizedEntry: BackgroundEntry) => Boolean(localizedEntry.body?.replace(/<!--[\s\S]*?-->/g, "").trim());
+
 const renderedEntries = (
   await Promise.all(
     backgroundLocales.map(async (locale) => {
@@ -43,32 +46,18 @@ const renderedEntries = (
 
 const backgroundCopy = {
   en: {
-    categories: {
-      work: "Workplace",
-      education: "School",
-    },
     officialSite: "Official site",
-    backToAbout: "Back to about",
-    navigationLabel: "Background navigation",
-    backgroundEyebrow: "Background",
-    summaryTitle: "Summary",
+    back: { work: "Back to work history", education: "Back to studies" },
     workTitle: "Role",
-    educationTitle: "Studies",
+    educationTitle: "Degree",
     periodTitle: "Period",
     detailsTitle: "Highlights",
   },
   fi: {
-    categories: {
-      work: "Työpaikka",
-      education: "Koulu",
-    },
     officialSite: "Virallinen sivusto",
-    backToAbout: "Takaisin tietoa-sivulle",
-    navigationLabel: "Taustanavigaatio",
-    backgroundEyebrow: "Tausta",
-    summaryTitle: "Yhteenveto",
+    back: { work: "Takaisin työuraan", education: "Takaisin opintoihin" },
     workTitle: "Rooli",
-    educationTitle: "Opinnot",
+    educationTitle: "Tutkinto",
     periodTitle: "Aika",
     detailsTitle: "Kohokohdat",
   },
@@ -84,90 +73,57 @@ const schema = {
 
 <BaseLayout title={entry.data.organization} description={entry.data.summary} image={entry.data.logo} schema={schema}>
   <main>
-    <DetailBackNav
-      sectionHref="/about/"
-      sectionLabel={backgroundCopy.en.backToAbout}
-      sectionLabelFi={backgroundCopy.fi.backToAbout}
-      ariaLabel={backgroundCopy.en.navigationLabel}
-      ariaLabelFi={backgroundCopy.fi.navigationLabel}
-      previousLabelFi="Takaisin edelliselle sivulle"
-    />
+    <DetailBackNav sectionHref={`/${kind}/`} sectionLabel={backgroundCopy.en.back[kind]} sectionLabelFi={backgroundCopy.fi.back[kind]} />
     <article class="background-detail-article">
       <header class="about-detail-hero section-shell">
-        <div class="reveal">
-          <p class="eyebrow">
-            <span data-language-copy="en">{backgroundCopy.en.categories[kind]}</span>
-            <span data-language-copy="fi">{backgroundCopy.fi.categories[kind]}</span>
-          </p>
+        <div>
           <h1>{entry.data.organization}</h1>
           {renderedEntries.map(({ locale, entry: localizedEntry }) => (
             <p data-language-block={locale}>{localizedEntry.data.summary}</p>
           ))}
           <div class="hero-actions">
-            <div class="hero-action-row">
-              <a class="button button-quiet" href={entry.data.url} target="_blank" rel="noreferrer">
-                <span data-language-copy="en">{backgroundCopy.en.officialSite}</span>
-                <span data-language-copy="fi">{backgroundCopy.fi.officialSite}</span>
-              </a>
-            </div>
+            <a class="button" href={entry.data.url} target="_blank" rel="noreferrer">
+              <span data-language-copy="en">{backgroundCopy.en.officialSite}</span>
+              <span data-language-copy="fi">{backgroundCopy.fi.officialSite}</span>
+            </a>
           </div>
         </div>
-        <div class="about-detail-logo-card" aria-hidden="true">
-          <img
-            class:list={["about-detail-logo", entry.data.logo.includes("clevoy") && "about-detail-logo-wide"]}
-            src={entry.data.logo}
-            alt=""
-          />
-        </div>
+        <img
+          class:list={["about-detail-logo", entry.data.logo.includes("clevoy") && "about-detail-logo-wide"]}
+          src={entry.data.logo}
+          alt=""
+          style={`view-transition-name: vt-org-${kind}-${getBackgroundSlug(entry.data)};`}
+        />
       </header>
 
       <section class="section-shell background-summary-section">
-        <div class="background-summary-heading" data-reveal>
-          <p class="eyebrow">
-            <span data-language-copy="en">{backgroundCopy.en.backgroundEyebrow}</span>
-            <span data-language-copy="fi">{backgroundCopy.fi.backgroundEyebrow}</span>
-          </p>
-          <h2>
-            <span data-language-copy="en">{backgroundCopy.en.summaryTitle}</span>
-            <span data-language-copy="fi">{backgroundCopy.fi.summaryTitle}</span>
-          </h2>
-        </div>
-        <div class="background-summary-content" data-reveal-group>
-          {renderedEntries.map(({ locale, entry: localizedEntry }) => (
-            <div data-language-block={locale}>
-              <div class="background-summary">
-                <dl class="background-summary-list">
-                  <div>
-                    <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
-                    <dd>{localizedEntry.data.role}</dd>
-                  </div>
-                  <div>
-                    <dt>{backgroundCopy[locale].periodTitle}</dt>
-                    <dd>{localizedEntry.data.period}</dd>
-                  </div>
-                </dl>
-                {localizedEntry.data.details.length > 0 && (
-                  <div class="background-summary-details">
-                    <p>{backgroundCopy[locale].detailsTitle}</p>
-                    <ul class="feature-list feature-list-large">
-                      {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
-                    </ul>
-                  </div>
-                )}
+        {renderedEntries.map(({ locale, entry: localizedEntry, Content }) => (
+          <div class="background-summary" data-language-block={locale}>
+            <dl class="background-summary-list">
+              <div>
+                <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
+                <dd>{localizedEntry.data.role}</dd>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section class="section-shell background-writeup-section">
-        <div class="background-writeup-content" data-reveal-group>
-          {renderedEntries.map(({ locale, Content }) => (
-            <div class="post-body" data-language-block={locale}>
-              <Content />
-            </div>
-          ))}
-        </div>
+              <div>
+                <dt>{backgroundCopy[locale].periodTitle}</dt>
+                <dd>{localizedEntry.data.period}</dd>
+              </div>
+            </dl>
+            {localizedEntry.data.details.length > 0 && (
+              <>
+                <h2>{backgroundCopy[locale].detailsTitle}</h2>
+                <ul class="feature-list">
+                  {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
+                </ul>
+              </>
+            )}
+            {hasWriteup(localizedEntry) && (
+              <div class="post-body">
+                <Content />
+              </div>
+            )}
+          </div>
+        ))}
       </section>
     </article>
   </main>
