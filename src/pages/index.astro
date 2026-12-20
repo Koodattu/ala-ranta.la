@@ -27,7 +27,20 @@ const previousGroups = [
 <BaseLayout>
   <div class="circuit-board" aria-hidden="true">
     <svg class="circuit-traces" xmlns="http://www.w3.org/2000/svg">
-      <path fill="none" stroke="currentColor" stroke-linejoin="round" />
+      <defs>
+        <radialGradient id="portrait-light" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#20b9ff" stop-opacity=".16" />
+          <stop offset=".38" stop-color="#128fe4" stop-opacity=".085" />
+          <stop offset="1" stop-color="#378bc3" stop-opacity=".04" />
+        </radialGradient>
+        <radialGradient id="cabin-light" gradientUnits="userSpaceOnUse">
+          <stop offset=".19" stop-color="#7ef6ff" stop-opacity="0" />
+          <stop offset=".29" stop-color="#48deff" stop-opacity=".34" />
+          <stop offset="1" stop-color="#148fff" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <path stroke="url(#portrait-light)" />
+      <path stroke="url(#cabin-light)" />
     </svg>
     <canvas class="circuit-lights"></canvas>
   </div>
@@ -194,6 +207,7 @@ const previousGroups = [
     }
 
     <section class="section-shell contact-section" aria-labelledby="contact-title">
+      <img class="lakeshore" src="/assets/lakeshore.svg" width="1600" height="360" alt="" />
       <h2 id="contact-title"><T text={copy.contact.title} /></h2>
       <p class="contact-text"><T text={copy.contact.text} /></p>
       <p class="contact-links">

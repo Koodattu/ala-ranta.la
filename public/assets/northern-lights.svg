@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#10488e"/>
+      <stop offset=".54" stop-color="#0b3473" stop-opacity=".64"/>
+      <stop offset="1" stop-color="#092b64" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#146fff" stop-opacity="0"/>
+      <stop offset=".58" stop-color="#0e98ff" stop-opacity=".26"/>
+      <stop offset=".9" stop-color="#20e3fb" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#64f8ff" stop-opacity=".88"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#2895ff" stop-opacity="0"/>
+      <stop offset=".4" stop-color="#3cdcff"/>
+      <stop offset=".79" stop-color="#75ffff"/>
+      <stop offset="1" stop-color="#188bff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".27" stop-color="white"/>
+      <stop offset=".75" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="horizon">
+      <rect width="1000" height="520" fill="url(#fade)"/>
+    </mask>
+    <path id="ribbon" d="M0 396H106L180 322H344L391 369H495L570 294H720L826 188H1000V0H0Z"/>
+    <path id="edge" d="M0 396H106L180 322H344L391 369H495L570 294H720L826 188H1000"/>
+    <path id="stars" d="M109 199h1m104-77h1m58 103h1m-21-46h1m64-53h1m41-42h1m15 72h1m92-46h1m79-46h1m35 84h1m143-39h1m-40 69h1m119-88h1m12 80h1m87-19h1"/>
+  </defs>
+  <ellipse cx="517" cy="260" rx="483" ry="260" fill="url(#sky)"/>
+  <g mask="url(#horizon)" fill="url(#light)">
+    <use href="#ribbon" opacity=".42"/>
+  </g>
+  <g mask="url(#horizon)" fill="none" stroke="url(#rim)" stroke-width="4" opacity=".52">
+    <use href="#edge"/>
+    <use href="#edge" y="-9" opacity=".72"/>
+    <use href="#edge" y="-18" opacity=".48"/>
+    <use href="#edge" y="-27" opacity=".32"/>
+    <use href="#edge" y="-36" opacity=".18"/>
+  </g>
+  <g stroke="#c5f6ff" stroke-linecap="round">
+    <use href="#stars" opacity=".76"/>
+    <use href="#stars" transform="translate(57 33)" opacity=".55"/>
+    <use href="#stars" transform="translate(13 127)" opacity=".4"/>
+    <path d="M286 155h.1M723 222h.1M774 133h.1M629 82h.1M204 292h.1M378 183h.1M855 278h.1" stroke-width="2.4"/>
+  </g>
+</svg>

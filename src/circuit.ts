@@ -1,4 +1,5 @@
 type Point = { x: number; y: number };
+type Light = Point & { radius: number };
 type Trace = {
   index: number;
   path: Path2D;
@@ -7,6 +8,7 @@ type Trace = {
   length: number;
   bottom: boolean;
   delay: number;
+  cabin?: Light;
 };
 
 // Three bands from the centerline to the diagonal, mirrored around the photos.
@@ -62,11 +64,28 @@ function toFooter(side: number, height: number, direction: number): Pattern {
   });
 }
 
-function routeBoard(width: number, height: number, origin: Point, band: number) {
+function routeBoard(width: number, height: number, origin: Point, band: number, cabin: Light) {
   const traces: Trace[] = [];
   let drawing = "";
+  let connection = "";
+  let returnIndex = 0;
   const { lanes, pattern } = variant;
   const pitch = band / lanes;
+
+  // Leave room for one final 45° turn. Route the nearest bundle through
+  // the cabin so the pulse follows a real trace on both sides of the lake.
+  const target = (cabin.y - origin.y) / band;
+  const down = [1, -1].map(dx => {
+    const side = dx > 0 ? width - origin.x : origin.x;
+    return toFooter(side / band, target - 6 - width * 0.18 / band, dx);
+  });
+  const bundles = down.flatMap((groups, i) => groups.map((bends, group) => {
+    const center = bends.reduce((v, [, shift]) => v + shift, group + 0.5);
+    const shift = (cabin.x - origin.x) / band * (i === 0 ? 1 : -1) - center;
+    return { bends, shift };
+  }));
+  const closest = bundles.reduce((a, b) => Math.abs(a.shift) < Math.abs(b.shift) ? a : b);
+  closest.bends.push([target - Math.abs(closest.shift) - 2.5, closest.shift]);
 
   for (let sector = 0; sector < 8; sector++) {
     const vertical = sector % 2 === 1;
@@ -79,8 +98,9 @@ function routeBoard(width: number, height: number, origin: Point, band: number) 
     const side = vertical ? horizontalEdge : verticalEdge;
 
     const bottom = vertical && dy > 0;
-    const layout = bottom ? toFooter(side / band, end / band, dx) : pattern;
+    const layout = bottom ? down[dx > 0 ? 0 : 1] : pattern;
     for (const [group, bends] of layout.entries()) {
+      if (bends === closest.bends) returnIndex = traces.length + Math.floor(lanes / 2);
       for (let lane = 0; lane < lanes; lane++) {
         let data = `M${origin.x} ${origin.y}`;
         const lineTo = (u: number, v: number) => {
@@ -112,11 +132,14 @@ function routeBoard(width: number, height: number, origin: Point, band: number) 
 
         const delay = (lane * 3 + group * 2 + sector) % launchGroups;
         drawing += data;
+        if (bends === closest.bends) connection += data;
         traces.push({ index: traces.length, path: new Path2D(data), start: origin, axis, length, bottom, delay });
       }
     }
   }
-  return { traces, drawing, weight: pitch / 2 };
+  const returnTrace = traces[returnIndex];
+  returnTrace.cabin = cabin;
+  return { traces, drawing, connection, returnTrace, weight: pitch / 2 };
 }
 
 // Stops are ages in milliseconds. The bright head can move on while the
@@ -136,6 +159,19 @@ function heat(gradient: CanvasGradient, elapsed: number) {
 
 type Pulse = { trace: Trace; started: number; speed: number; inward: boolean };
 
+function lightWindow(ctx: CanvasRenderingContext2D, { x, y, radius }: Light, age: number) {
+  if (age <= -120 || age >= 1400) return;
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius * 0.4);
+  glow.addColorStop(0, "#a9ffff");
+  glow.addColorStop(0.42, "#21ceff88");
+  glow.addColorStop(1, "#218fff00");
+  ctx.save();
+  ctx.globalAlpha = 0.68 * (age < 0 ? 1 + age / 120 : (1 - age / 1400) ** 2);
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
 function drawPulse(ctx: CanvasRenderingContext2D, pulse: Pulse, now: number, top: number, bottom: number) {
   const { trace, started, speed, inward } = pulse;
   const { axis, start, length } = trace;
@@ -151,12 +187,20 @@ function drawPulse(ctx: CanvasRenderingContext2D, pulse: Pulse, now: number, top
   } else if (start.y + length < top) return false;
   ctx.strokeStyle = heat(ctx.createLinearGradient(x, y, x - axis.x * tail, y - axis.y * tail), coolTime);
   ctx.stroke(trace.path);
+  if (trace.cabin) lightWindow(ctx, trace.cabin, (y - trace.cabin.y) / (inward ? -speed : speed));
   return true;
+}
+
+function illuminate(gradient: SVGRadialGradientElement, { x, y, radius }: Light) {
+  gradient.setAttribute("cx", String(x));
+  gradient.setAttribute("cy", String(y));
+  gradient.setAttribute("r", String(radius));
 }
 
 async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
   const root = document.documentElement;
   const stack = document.querySelector<HTMLElement>(".photo-stack")!;
+  const shore = document.querySelector<HTMLImageElement>(".lakeshore")!;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const background = getComputedStyle(root).getPropertyValue("--bg").trim();
   const animations: Animation[] = [];
@@ -167,6 +211,7 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
   let height = 0;
   let near: Trace[] = [];
   let long: Trace[] = [];
+  let returnTrace: Trace;
   let pulses: Pulse[] = [];
   let nextLocal = 0;
   let nextLong = 0;
@@ -232,10 +277,22 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
 
     // One static SVG spans the document. Only the moving light needs a
     // pixel buffer, sized to the viewport even on a very long mobile page.
-    const { traces, drawing, weight } = routeBoard(bounds.width, bounds.height, origin, photo.width / 10);
-    const pattern = board.querySelector("path")!;
+    const lake = shore.getBoundingClientRect();
+    // Position of the lit doorway in lakeshore.svg's 1600 × 360 viewBox.
+    const cabin = {
+      x: lake.left + lake.width * 1189 / 1600,
+      y: lake.top - bounds.top + lake.height * 201 / 360,
+      radius: lake.height * 0.58,
+    };
+    const routes = routeBoard(bounds.width, bounds.height, origin, photo.width / 10, cabin);
+    const { traces, drawing, connection, weight } = routes;
+    returnTrace = routes.returnTrace;
+    illuminate(board.querySelector("#portrait-light")!, { ...origin, radius: photo.width * 0.92 });
+    illuminate(board.querySelector("#cabin-light")!, cabin);
+    const [pattern, cable] = board.querySelectorAll("path");
     pattern.setAttribute("d", drawing);
-    pattern.setAttribute("stroke-width", String(weight));
+    cable.setAttribute("d", connection);
+    board.setAttribute("stroke-width", String(weight));
     lights.lineWidth = weight;
     near = traces.filter(t => !t.bottom);
     long = traces.filter(t => t.bottom);
@@ -330,10 +387,8 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
   document.addEventListener("visibilitychange", resume);
   new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting && !motion.matches && long.length) {
-      // Follow the outermost right lane past the project images.
-      const trace = long[long.length / 2 - 1];
-      if (!pulses.some(p => p.trace === trace && p.inward)) {
-        pulses.push({ trace, started: performance.now(), speed: 0.34, inward: true });
+      if (!pulses.some(p => p.trace === returnTrace && p.inward)) {
+        pulses.push({ trace: returnTrace, started: performance.now(), speed: 0.34, inward: true });
       }
     }
   }).observe(document.querySelector(".site-footer")!);

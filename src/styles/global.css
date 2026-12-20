@@ -344,7 +344,7 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   align-items: center;
   margin: 0;
   padding-top: 20px;
-  border-top: 1px solid var(--border-strong);
+  background: linear-gradient(90deg, var(--border-strong) 40%, transparent 76%) top / 100% 1px no-repeat;
 }
 
 .hero-proof > div {
@@ -402,7 +402,7 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   max-height: 28px;
   object-fit: contain;
   opacity: 0.75;
-  filter: saturate(0.85);
+  filter: brightness(0) invert(1);
   transition:
     opacity 150ms ease,
     filter 150ms ease;
@@ -523,7 +523,8 @@ body:has(.circuit-board) {
 }
 
 .circuit-traces {
-  color: #071327;
+  fill: none;
+  stroke-linejoin: round;
   z-index: -1;
 }
 
@@ -548,15 +549,31 @@ body:has(.circuit-board) {
   pointer-events: none;
 }
 
-/* Home hero: intro on the left, the portraits standing on the rule above the logo row. */
+/* Home hero */
 
 .hero {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 40px;
   align-items: end;
   padding-top: 56px;
   padding-bottom: 64px;
+}
+
+/* A dim blue field under the traces, anchored to the portrait column. */
+.hero::before {
+  content: "";
+  position: absolute;
+  grid-area: 1 / 2 / 2 / 3;
+  bottom: -64px;
+  left: 50%;
+  translate: -50%;
+  width: 215%;
+  aspect-ratio: 1.9;
+  background: radial-gradient(ellipse closest-side, #0b427d, #092455 48%, transparent);
+  z-index: -2;
+  pointer-events: none;
 }
 
 .hero-copy {
@@ -566,6 +583,7 @@ body:has(.circuit-board) {
 .hero h1 {
   margin-bottom: 16px;
   font-size: clamp(2.6rem, 5vw, 4.25rem);
+  letter-spacing: -0.045em;
   line-height: 1.02;
   white-space: nowrap;
 }
@@ -609,6 +627,7 @@ body:has(.circuit-board) {
 .photo-card img {
   width: 100%;
   height: auto;
+  mask-image: linear-gradient(black 80%, transparent 99%);
   transition: filter 260ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -749,14 +768,50 @@ body:has(.circuit-board) {
   max-width: 64ch;
 }
 
-/* On the home page the post list and contact text use the full width instead of wrapping early. */
+/* On the home page the post list uses the full width. */
 .home-writing .post-card p:not(.meta) {
   max-width: none;
 }
 
 /* Contact */
 
+.contact-section {
+  position: relative;
+  padding-bottom: max(208px, 17vw);
+}
+
+.contact-section::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50%;
+  width: 100vw;
+  height: max(300px, 27vw);
+  background: url("/assets/northern-lights.svg") right top / max(76%, 855px) 100% no-repeat;
+  z-index: -2;
+  pointer-events: none;
+}
+
+.lakeshore {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% + 24vw);
+  translate: -74%;
+  width: max(100vw, 1050px);
+  max-width: none;
+  height: auto;
+  z-index: -2;
+  pointer-events: none;
+}
+
+.circuit-board ~ .site-footer {
+  border-top: 0;
+  margin-top: 0;
+}
+
 .contact-text {
+  max-width: 56ch;
   font-size: 1.08rem;
 }
 
@@ -775,7 +830,10 @@ body:has(.circuit-board) {
 
 .contact-links .contact-email {
   color: var(--accent);
-  font-size: 1.35rem;
+  font-size: clamp(1.7rem, 4vw, 3.25rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  text-decoration-thickness: 1px;
 }
 
 /* Page heroes */
@@ -1019,11 +1077,11 @@ body:has(.circuit-board) {
   border: 3px solid var(--bg);
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 
 .career-step .meta {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .career-step h3 {
@@ -1371,6 +1429,11 @@ body:has(.circuit-board) {
     scroll-behavior: auto;
   }
 
+  .circuit-traces,
+  .circuit-traces * {
+    transition-property: none;
+  }
+
   *,
   *::before,
   *::after,
@@ -1447,6 +1510,12 @@ body:has(.circuit-board) {
     padding-top: 24px;
   }
 
+  .hero::before {
+    grid-column: 1 / 2;
+    width: min(154vw, 710px);
+    bottom: -52px;
+  }
+
   .photo-stack {
     --card: min(30vw, 140px);
 
@@ -1467,6 +1536,14 @@ body:has(.circuit-board) {
 
   .section-shell {
     padding: 48px 0;
+  }
+
+  .contact-section {
+    padding-bottom: 208px;
+  }
+
+  .contact-section::before {
+    background-position: 60% bottom;
   }
 
   .site-header {

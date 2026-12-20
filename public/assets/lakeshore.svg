@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 360">
+  <defs>
+    <radialGradient id="dusk">
+      <stop stop-color="#329ddd" stop-opacity=".85"/>
+      <stop offset=".58" stop-color="#1763af" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#145099" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#12548c"/>
+      <stop offset=".3" stop-color="#0a2b53"/>
+      <stop offset="1" stop-color="#050e20"/>
+    </linearGradient>
+    <radialGradient id="window">
+      <stop stop-color="#61eeff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#31ccff" stop-opacity="0"/>
+    </radialGradient>
+    <path id="pine" d="M0 0l-4-1 1-13-15 2 11-13-8 2 8-11-6 2 8-14-6 3 7-14-4 1 5-11-2 1L0-85l5 20-2-2 5 13-4-2 7 13-6-2 8 14-7-3 10 13-9-3 12 13-16-3 1 14Z"/>
+    <g id="grove">
+      <use href="#pine" transform="translate(0 3) scale(.8 .69)"/>
+      <use href="#pine" transform="translate(16 2) scale(.48 .55)"/>
+      <use href="#pine" x="30"/>
+      <use href="#pine" transform="translate(47 0) scale(.63 .81)"/>
+      <use href="#pine" transform="translate(61 6) scale(.54 .66)"/>
+      <use href="#pine" transform="translate(78 3) scale(.83 .9)"/>
+      <use href="#pine" transform="translate(92 3) scale(.65)"/>
+      <path d="M-8 3V-10L30-22 60-13 81-20 102-8V3Z"/>
+    </g>
+    <pattern id="forest" width="100" height="90" patternUnits="userSpaceOnUse" viewBox="0 0 100 90">
+      <use href="#grove" y="86" fill="#0c2b50"/>
+    </pattern>
+    <g id="island">
+      <path d="M902 236l36-5 40-3 20-6 57-3 51-6 47 2 45-5 69 5 36-4 56 10 48-1 55 10 86 6Z"/>
+      <use href="#grove" transform="translate(984 225) scale(.62 .53)"/>
+      <use href="#grove" transform="translate(1043 219) scale(.85 .92)"/>
+      <use href="#pine" transform="translate(1138 217) scale(.42 .6)"/>
+      <use href="#pine" transform="translate(1252 218) scale(.57 .71)"/>
+      <use href="#grove" transform="translate(1268 215) scale(.95 1.24)"/>
+      <use href="#grove" transform="translate(1360 222) scale(.78 .66)"/>
+    </g>
+  </defs>
+  <ellipse cx="1040" cy="213" rx="1100" ry="213" fill="url(#dusk)"/>
+  <!-- Successive treelines meet a narrow strip of open water. -->
+  <path fill="#123966" d="M0 150H229l26 26H381l25 25H582l35-35h254l21 21h295l47-47h366v100H0Z"/>
+  <path fill="#0c2b50" d="M0 167H145l22 22H349l22 22H709l18-18H960l14 14H1220l47-47H1600V235H0Z"/>
+  <g fill="url(#forest)">
+    <path transform="translate(0 180) scale(.6 .44)" d="M0 0h490v90H0Z"/>
+    <path transform="translate(0 203) scale(.35 .32)" d="M0 0h4572v90H0Z"/>
+    <path transform="translate(1280 156) scale(.65 .6)" d="M0 0h500v90H0Z"/>
+  </g>
+  <path fill="url(#lake)" d="M0 230H1600V360H0Z"/>
+  <use href="#island" fill="#06162d" transform="translate(0 352) scale(1 -.49)" opacity=".55"/>
+  <use href="#island" fill="#061328"/>
+  <!-- Cabin and its reflected light. -->
+  <path fill="#0c2442" d="M1155 215v-31l24-22h40l21 24v29Z"/>
+  <path fill="#040e1f" d="M1155 216v-30l24-24 23 24v30Zm21-54h48l21 26h-46Zm34 3v-14h7v14Z"/>
+  <path d="M1149 189l29-28h46l21 27m-67-27 22 27h45" fill="none" stroke="#3476a5" stroke-width="2"/>
+  <ellipse fill="url(#window)" cx="1180" cy="201" rx="54" ry="36"/>
+  <path fill="#7ef6ff" d="M1162 192h8v11h-8zm10 0h8v11h-8zm12-2h10v23h-10zm24 3h7v9h-7zm9 0h7v9h-7z"/>
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#59c6ff" stroke-width="2" opacity=".36" d="M239 238h450l10 10h120l9 9h54m-540-12h198l16 16h148m-304 16h61l11 11h110m211 1h106l-16 16h201m-76-46h85l14 14h43m107 3h83l19-19h111"/>
+    <path stroke="#51dfff" opacity=".45" d="M1151 243h51m8 3h24m-69 7h34m-55 12h34m24 3h22m-54 9h43m-70 11h48m-10 15h18"/>
+    <path stroke="#85ffff" d="M1164 241h16m6 0h8m-23 5h23m-11 5h10m-29 7h15m4 5h9m-17 8h6"/>
+  </g>
+  <g fill="#050e20">
+    <path d="M0 175l115 9 32 22 51 6 44 17 75 6 25 7 124 6H0ZM1600 181l-86 25-56 26-21 8-65 3 228 4Z"/>
+    <use href="#grove" transform="translate(0 187) scale(1.35 1.82)"/>
+    <use href="#grove" transform="translate(148 218) scale(1.05 1.14)"/>
+    <use href="#grove" transform="translate(243 235) scale(.82 .68)"/>
+    <use href="#grove" transform="translate(1460 234) scale(.93 1.2)"/>
+    <use href="#grove" transform="translate(1542 212) scale(1.45 1.87)"/>
+  </g>
+</svg>
