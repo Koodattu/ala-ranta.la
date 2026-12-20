@@ -100,7 +100,20 @@ const jsonLd = {
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="alternate" type="application/rss+xml" title={`${profile.siteName} RSS`} href="/rss.xml" />
-    <meta name="theme-color" content="#15140f" />
+    <meta name="theme-color" content="#050e20" />
+    {Astro.url.pathname === "/" && (
+      <script is:inline>
+        // Keep the first paint blank only on arrivals and reloads at the top.
+        const visit = performance.getEntriesByType("navigation")[0]?.type;
+        const preview = new URLSearchParams(location.search).has("intro");
+        const arrival = visit === "navigate" && (preview || !document.referrer.startsWith(location.origin + "/"));
+        if ((arrival || visit === "reload") && !location.hash && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          document.documentElement.classList.add("booting");
+          // Leave the page usable even if the animation module never loads.
+          setTimeout(() => document.documentElement.classList.remove("booting"), 1800);
+        }
+      </script>
+    )}
     <!-- Inline so the next page opts in to the transition even when it renders before the stylesheet arrives. -->
     <style is:inline>
       @view-transition {

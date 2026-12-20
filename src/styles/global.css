@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
-  --bg: #15140f;
-  --surface: #1e1c17;
-  --surface-strong: #27241e;
-  --text: #f3efe6;
-  --muted: #b3ada2;
-  --faint: #8c867c;
-  --border: rgba(243, 239, 230, 0.1);
-  --border-strong: rgba(243, 239, 230, 0.18);
-  --accent: #f0a830;
-  --accent-strong: #f6bb57;
-  --accent-ink: #1a1306;
+  --bg: #050e20;
+  --surface: #0c1a31;
+  --surface-strong: #142a48;
+  --text: #f1f8ff;
+  --muted: #b4c7df;
+  --faint: #889fbe;
+  --border: rgba(147, 195, 247, 0.15);
+  --border-strong: rgba(147, 195, 247, 0.29);
+  --accent: #48deff;
+  --accent-strong: #93f4ff;
+  --accent-ink: #031329;
   --content: 1120px;
   --narrow: 720px;
   --radius: 6px;
@@ -21,6 +21,7 @@
 }
 
 html {
+  background: var(--bg);
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -303,6 +304,7 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
+  text-shadow: none;
 }
 
 .button-primary:hover {
@@ -492,6 +494,58 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2;
+}
+
+/* During the entrance only the portraits sit in front of the light. */
+body:has(.circuit-board) {
+  position: relative;
+  isolation: isolate;
+  text-shadow: 0 0 3px var(--bg), 0 0 7px var(--bg);
+}
+
+.site-header:has(+ .circuit-board) {
+  position: relative;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.booting body {
+  visibility: hidden;
+}
+
+.circuit-board,
+.circuit-traces {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.circuit-traces {
+  color: #071327;
+  z-index: -1;
+}
+
+.circuit-lights {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.powering .circuit-lights {
+  z-index: 21;
+}
+
+.powering main {
+  overflow: clip visible;
+}
+
+.powering .photo-stack {
+  z-index: 22;
+  pointer-events: none;
 }
 
 /* Home hero: intro on the left, the portraits standing on the rule above the logo row. */
@@ -1387,6 +1441,21 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   }
 }
 
+@media (max-width: 860px), (max-width: 1100px) and (max-height: 540px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding-top: 24px;
+  }
+
+  .photo-stack {
+    --card: min(30vw, 140px);
+
+    grid-row: 1;
+    justify-self: center;
+    margin-bottom: 32px;
+  }
+}
+
 @media (max-width: 680px) {
   h1 {
     font-size: 2.3rem;
@@ -1414,8 +1483,7 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   }
 
   .hero {
-    grid-template-columns: 1fr;
-    padding-top: 40px;
+    padding-top: 24px;
     padding-bottom: 48px;
   }
 
@@ -1426,14 +1494,6 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   .hero h1 {
     font-size: 9vw;
   }
-
-  .photo-stack {
-    --card: min(30vw, 140px);
-
-    justify-self: center;
-    margin-top: 16px;
-  }
-
 
   .work-grid {
     grid-template-columns: 1fr;

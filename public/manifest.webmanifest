@@ -4,8 +4,8 @@
   "description": "Portfolio and writing by Juha Ala-Rantala.",
   "start_url": "/",
   "display": "minimal-ui",
-  "background_color": "#15140f",
-  "theme_color": "#15140f",
+  "background_color": "#050e20",
+  "theme_color": "#050e20",
   "icons": [
     {
       "src": "/assets/favicon.ico",

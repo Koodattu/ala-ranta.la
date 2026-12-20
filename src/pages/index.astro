@@ -25,6 +25,15 @@ const previousGroups = [
 ---
 
 <BaseLayout>
+  <div class="circuit-board" aria-hidden="true">
+    <svg class="circuit-traces" xmlns="http://www.w3.org/2000/svg">
+      <path fill="none" stroke="currentColor" stroke-linejoin="round" />
+    </svg>
+    <canvas class="circuit-lights"></canvas>
+  </div>
+  <script>
+    import "../circuit";
+  </script>
   <main>
     <section class="hero section-shell" aria-labelledby="intro-title">
       <div class="hero-copy">
@@ -45,9 +54,9 @@ const previousGroups = [
         </div>
       </div>
       <div class="photo-stack" aria-hidden="true">
-        <div class="photo-card photo-card-left"><img src="/assets/ucs_profile.webp" alt="" decoding="async" /></div>
-        <div class="photo-card photo-card-center"><img src="/assets/big-photo.png" alt="" decoding="async" fetchpriority="high" /></div>
-        <div class="photo-card photo-card-right"><img src="/assets/farming_profile.png" alt="" decoding="async" /></div>
+        <div class="photo-card photo-card-left"><img src="/assets/ucs_profile.webp" width="350" height="600" alt="" decoding="async" /></div>
+        <div class="photo-card photo-card-center"><img src="/assets/big-photo.png" width="351" height="583" alt="" decoding="async" fetchpriority="high" /></div>
+        <div class="photo-card photo-card-right"><img src="/assets/farming_profile.png" width="343" height="544" alt="" decoding="async" /></div>
       </div>
       <dl class="hero-proof">
         <div>
