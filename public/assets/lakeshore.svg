@@ -11,8 +11,8 @@
       <stop offset="1" stop-color="#050e20"/>
     </linearGradient>
     <radialGradient id="window">
-      <stop stop-color="#61eeff" stop-opacity=".55"/>
-      <stop offset="1" stop-color="#31ccff" stop-opacity="0"/>
+      <stop stop-color="#ffb45c" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ff8a3c" stop-opacity="0"/>
     </radialGradient>
     <path id="pine" d="M0 0l-4-1 1-13-15 2 11-13-8 2 8-11-6 2 8-14-6 3 7-14-4 1 5-11-2 1L0-85l5 20-2-2 5 13-4-2 7 13-6-2 8 14-7-3 10 13-9-3 12 13-16-3 1 14Z"/>
     <g id="grove">
@@ -55,11 +55,11 @@
   <path fill="#040e1f" d="M1155 216v-30l24-24 23 24v30Zm21-54h48l21 26h-46Zm34 3v-14h7v14Z"/>
   <path d="M1149 189l29-28h46l21 27m-67-27 22 27h45" fill="none" stroke="#3476a5" stroke-width="2"/>
   <ellipse fill="url(#window)" cx="1180" cy="201" rx="54" ry="36"/>
-  <path fill="#7ef6ff" d="M1162 192h8v11h-8zm10 0h8v11h-8zm12-2h10v23h-10zm24 3h7v9h-7zm9 0h7v9h-7z"/>
+  <path fill="#ffd08a" d="M1162 192h8v11h-8zm10 0h8v11h-8zm12-2h10v23h-10zm24 3h7v9h-7zm9 0h7v9h-7z"/>
   <g fill="none" stroke-linecap="round">
     <path stroke="#59c6ff" stroke-width="2" opacity=".36" d="M239 238h450l10 10h120l9 9h54m-540-12h198l16 16h148m-304 16h61l11 11h110m211 1h106l-16 16h201m-76-46h85l14 14h43m107 3h83l19-19h111"/>
-    <path stroke="#51dfff" opacity=".45" d="M1151 243h51m8 3h24m-69 7h34m-55 12h34m24 3h22m-54 9h43m-70 11h48m-10 15h18"/>
-    <path stroke="#85ffff" d="M1164 241h16m6 0h8m-23 5h23m-11 5h10m-29 7h15m4 5h9m-17 8h6"/>
+    <path stroke="#ffb45c" opacity=".45" d="M1151 243h51m8 3h24m-69 7h34m-55 12h34m24 3h22m-54 9h43m-70 11h48m-10 15h18"/>
+    <path stroke="#ffdca6" d="M1164 241h16m6 0h8m-23 5h23m-11 5h10m-29 7h15m4 5h9m-17 8h6"/>
   </g>
   <g fill="#050e20">
     <path d="M0 175l115 9 32 22 51 6 44 17 75 6 25 7 124 6H0ZM1600 181l-86 25-56 26-21 8-65 3 228 4Z"/>
