@@ -111,8 +111,8 @@ function rebuild() {
 
 /* ---------- Light ---------- */
 
-type Link = { element?: HTMLElement; on: boolean; head: number; age: number; next: number };
-type Sent = { trace: number; started: number; speed: number; strength: number; inward?: boolean; bold?: boolean; cut?: boolean };
+type Link = { element?: HTMLElement; on: boolean; head: number; age: number; next: number; missed?: boolean };
+type Sent = { trace: number; started: number; speed: number; strength: number; inward?: boolean; bold?: boolean; ended?: number };
 /** Headings and contacts that someone points at, by the number of their trace. */
 const links = new Map<number, Link>();
 let sent: Sent[] = [];
@@ -131,6 +131,8 @@ const connected = 190;
 // The first light hurries to what is pointed at. After it more keeps coming, slowly enough to follow.
 const rush = 3;
 const flow = { speed: 0.42, every: 1500 };
+// Light that is still on its way when someone moves on goes out this fast.
+const letGo = 120;
 const asleep = new Wave({ x: 0, y: 0 }, 1);
 // What the traces start behind doesn't need to be waited for.
 const startOf = (place: number) => (place ? 0 : layouts[0].band * 3.5);
@@ -148,12 +150,12 @@ function disconnect() {
 function send(now: number) {
   const { traces } = cells[current];
   const first = Math.floor(Math.random() * traces.length);
-  // A short one would only blink.
-  if (lengthOf(traces[first].points) < layouts[current].band * 6) return;
+  // Light only goes to a heading that is pointed at, and in a short trace it would only blink.
+  if (traces[first].pads || lengthOf(traces[first].points) < layouts[current].band * 6) return;
   const count = Math.random() < 0.7 ? 1 : 2 + Math.floor(Math.random() * 2);
   const speed = 0.31 + Math.random() * 0.13;
   const inward = Math.random() < 0.4;
-  for (let i = 0; i < count && traces[first + i]?.bundle === traces[first].bundle; i++) {
+  for (let i = 0; i < count && traces[first + i]?.bundle === traces[first].bundle && !traces[first + i].pads; i++) {
     sent.push({ trace: first + i, started: now + i * 95, speed: speed * (1 - 0.045 * i), strength: 0.6, inward });
   }
 }
@@ -226,24 +228,28 @@ function draw(now: number) {
   const { offset, strength } = scrolled(at);
   const here = { x: 0, y: offset };
   sent = sent.filter((pulse) => {
-    const { trace, started, speed, strength: power, inward, bold } = pulse;
+    const { trace, started, speed, inward, bold } = pulse;
     const { points, via, gap, pads } = cell.traces[trace];
     const length = lengthOf(points);
     const run = (now - started) * speed;
-    // No pulse gets past a word that isn't connected, or that lets go before it is there.
-    if (bold && pads && run < pads[0] && !links.get(trace)?.on) pulse.cut = true;
-    if (bold && pads && !pulse.cut && run > pads[0] - 40 && run < pads[1] + 200) light(links.get(trace)?.element, inWord(at, trace, run));
-    const open = (!bold || pulse.cut) && pads;
-    const stop = !open ? length : inward ? length - open[1] : open[0];
+    // It goes out when what it is on the way to is no longer pointed at.
+    if (bold && !links.get(trace)?.on) pulse.ended ??= now;
+    const left = pulse.ended ? 1 - (now - pulse.ended) / letGo : 1;
+    if (left <= 0) {
+      unlight(links.get(trace)?.element);
+      return false;
+    }
+    const power = pulse.strength * left;
+    if (pads && run > pads[0] - 40 && run < pads[1] + 200) light(links.get(trace)?.element, inWord(at, trace, run));
     const head = inward ? length - run : run;
     if (run > 0) {
-      scene!.pulse(mesh, trace, here, head, speed, power * strength, { direction: inward ? -1 : 1, quiet: bold && !at ? 0 : 1, span: !open ? undefined : inward ? [open[1] - 0.5, 1e6] : [-1e6, open[0] + 0.5] });
+      scene!.pulse(mesh, trace, here, head, speed, power * strength, { direction: inward ? -1 : 1, quiet: bold && !at ? 0 : 1 });
       const calm = (point: Point) => (bold ? 1 : cell.calm(point));
       const point = pointAt(points, head);
-      if (point && run < stop && !within(point, gap)) scene!.spark(point, here, weight * 7, Math.min(1, power * 1.4) * calm(point) * strength);
-      const age = inward && !open ? run / speed : (run - stop) / speed;
-      const end = open ? { x: inward ? gap!.left : gap!.right, y: gap!.y } : points[points.length - 1];
-      if (via || open) scene!.spark(end, here, weight * 9, power * flash(age, 900) * calm(end) * strength);
+      if (point && !within(point, gap)) scene!.spark(point, here, weight * 7, Math.min(1, power * 1.4) * calm(point) * strength);
+      const age = inward ? run / speed : (run - length) / speed;
+      const end = points[points.length - 1];
+      if (via) scene!.spark(end, here, weight * 9, power * flash(age, 900) * calm(end) * strength);
     }
     return run < length + coolTime * speed;
   });
@@ -255,20 +261,23 @@ function draw(now: number) {
     // Held at one heat while connected. After that it cools like everything else.
     if (link.on) link.age += (connected - link.age) * (1 - Math.exp(-passed / 45));
     else link.age += passed * 1.5;
-    if (link.age > coolTime) {
+    // What was left before the light got there goes dark, instead of getting it anyway.
+    link.missed = link.on ? undefined : (link.missed ?? link.head < (pads?.[0] ?? length));
+    const going = link.on ? 1 : Math.min(1, Math.max(0, 1 - (link.age - connected) / (letGo * 1.5)));
+    if (link.age > coolTime || (link.missed && going <= 0)) {
       links.delete(trace);
       unlight(link.element);
     }
     const held = link.on ? 1 : Math.max(0, 1 - (link.age - connected) / 1100);
-    scene.pulse(mesh, trace, here, link.head, rush, 0.7 * strength, { oldest: link.age, quiet: at ? 1 : 0 });
+    scene.pulse(mesh, trace, here, link.head, rush, 0.7 * strength * (link.missed ? going : 1), { oldest: link.age, quiet: at ? 1 : 0 });
     const point = pointAt(points, link.head);
-    if (point && !within(point, gap)) scene.spark(point, here, weight * 9, strength);
+    if (point && !within(point, gap)) scene.spark(point, here, weight * 9, strength * going);
     // The pads are lit with the word, and flash when the light gets to them.
     pads?.forEach((pad, i) => {
       const fresh = flash((link.head - pad) / rush, 500);
       scene!.spark({ x: i ? gap!.left : gap!.right, y: gap!.y }, here, weight * (8 + 9 * fresh), Math.max(0.75 * held, fresh) * strength);
     });
-    if (pads && link.head > pads[0] - 40 && link.head < pads[1] + 200) light(link.element, inWord(at, trace, link.head));
+    if (pads && !link.missed && link.head > pads[0] - 40 && link.head < pads[1] + 200) light(link.element, inWord(at, trace, link.head));
     if (link.on && !trip && now > link.next) {
       link.next = now + flow.every;
       sent.push({ trace, started: now - startOf(at) / flow.speed, speed: flow.speed, strength: 0.9, bold: true });

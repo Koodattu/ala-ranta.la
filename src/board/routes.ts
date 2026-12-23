@@ -287,14 +287,15 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
     // Fanned out, as far as there is room to bend before the longest word.
     const steps = rows.map((_, i) => i - (count - 1) / 2);
     const fanned = Math.min(band * 0.42, ...rows.map(({ right }, i) => Math.max(0, core.left - right - 34 - start - pitch * 3 * corner) / Math.abs(steps[i] || 1)));
-    rows.forEach((row, i) => leads.push({ bus: middle(row) + steps[i] * fanned, lanes: 4, main: 1 + (i % 2), to: middle(row), row: i }));
+    rows.forEach((row, i) => leads.push({ bus: middle(row) + steps[i] * fanned, lanes: 3, main: 1, to: middle(row), row: i }));
   }
 
   const edge = portraits ? origin.x : core.left;
   const through: Trace[] = [];
   const traces: Trace[] = [];
   const apart = pitch * 1.7;
-  bend(leads, pitch, start, !portraits).forEach(({ lead, lane, bus, target, bends, end }, n) => {
+  const bent = bend(leads, pitch, start, !portraits);
+  bent.forEach(({ lead, lane, bus, target, bends, end }, n) => {
     const points = portraits
       ? [origin, { x: origin.x - 1.5 * band - Math.abs(bus - origin.y) / 2, y: bus }]
       : [{ x: edge + band, y: bus }];
@@ -305,8 +306,10 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
 
     if (lead.row === undefined) {
       let y = target;
+      // The next bend waits until the whole bundle is through the first.
+      const late = Math.max(0, Math.max(...bent.filter((other) => other.lead === lead).map((other) => other.end)) - (lead.on![0][0] - 1) * band);
       for (const [at, shift] of lead.on!) {
-        const x = edge - at * band + Math.sign(shift) * (lead.main - lane) * pitch * corner;
+        const x = edge - at * band - late + Math.sign(shift) * (lead.main - lane) * pitch * corner;
         points.push({ x, y }, { x: x - Math.abs(shift) * band, y: y - shift * band });
         y -= shift * band;
       }
@@ -319,11 +322,15 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
     const linked = !portraits || lead.row > 0;
     const { gap, way } = pass(rows[lead.row]);
     if (lane !== lead.main) {
-      // The others end one by one on the way.
+      if (Math.abs(lane - lead.main) > 1) {
+        // There is no room for these between the headings, so they end before the bends.
+        traces.push({ points: [...points.slice(0, 2), { x: edge - start + (0.1 + scatter * 0.9) * band, y: bus }], via: true, ...common });
+        return;
+      }
+      // One on each side comes along for a bit.
       const room = edge - end - gap.right - pitch * 3;
       if (room < pitch * 2) return;
-      const near = Math.abs(lane - lead.main) === 1 ? 0.45 : 0.08;
-      points.push({ x: edge - end - pitch - room * Math.min(1, near + scatter * 0.55), y: target });
+      points.push({ x: edge - end - pitch - room * (portraits ? 0.02 + scatter * 0.3 : 0.1 + scatter * 0.6), y: target });
       traces.push({ points, via: true, ...common });
       return;
     }
