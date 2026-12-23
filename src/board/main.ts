@@ -327,7 +327,6 @@ function draw(now: number) {
   const pose: Pose = trip ? trip.flight.pose(trip.at) : { x: 0, y: scroll };
   // Traces brighten as light goes by.
   const lamp = trip && trip.at < trip.flight.arrival ? trip.flight.at(trip.at) : undefined;
-  if (trip) (window as any).probe = { lamp: trip.flight.at(trip.at), pose, path: trip.flight.path }; // TEMP
   scene.begin(pose, weight, current.tone);
 
   const shown = trip?.from ?? current;
