@@ -60,7 +60,7 @@ export const placeAt = (path: string) => places.find((place) => place.path === p
 // Where the boards of one place are around it, further out than it is itself.
 const around: Record<string, Spot[]> = {
   "/projects/": [[1, 0.1], [1, -0.8], [1.05, 0.75], [1.1, -0.35]],
-  "/work/": [[1.1, -0.7], [1.2, 0.05], [1.1, 0.8]],
+  "/work/": [[1.1, -0.7], [1.1, 0.05], [1.1, 0.8]],
   "/education/": [[1.1, -0.5], [1.1, 0.6]],
   "/blog/": [[1.05, 0.5], [1.1, -0.2], [1, 1]],
 };

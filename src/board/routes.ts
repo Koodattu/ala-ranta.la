@@ -77,8 +77,6 @@ export type Board = {
   title: Box;
   /** Which way each of the headings leads: up or down. */
   ways: (-1 | 1)[];
-  /** The board can be reached from the left. */
-  inner: boolean;
   /** What can be pointed at: headings first, ways out in gold contacts, parts of the board, or text that is printed on it. Some have a board of their own on the right. */
   links: { box: Box; kind: "word" | "way" | "part" | "button" | "text"; /** The part next to its name. */ mark?: Box; opens: boolean }[];
   /** Traces go around all of these. */
@@ -446,7 +444,7 @@ export function routeFront(front: Front): Cell {
 
 const center = ({ left, top, right, bottom }: Box) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });
 
-export function routeBoard({ width, height, view, pitch, stacked, title, ways, inner, links, solids, plan, dock, monitor, brink, wire: color }: Board): Cell {
+export function routeBoard({ width, height, view, pitch, stacked, title, ways, links, solids, plan, dock, monitor, brink, wire: color }: Board): Cell {
   const size = pitch;
   const grid = new Grid({ left: -size * 3, top: -size * 3, right: width + size * 3, bottom: height + size * 3 }, size);
   const far = width + past;
@@ -616,9 +614,7 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, i
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
 
   const titles: Cell["titles"] = {};
-  const sides: [Side, Point[]][] = [["top", turned(name.way, rail, -1)], ["bottom", turned(name.way, rail, 1)]];
-  if (inner) sides.push(["left", [...name.way, { x: -past, y }]]);
-  const names = sides.map(([side, points]): Trace => (titles[side] = linked
+  const names = ([["top", -1], ["bottom", 1]] as const).map(([side, toward]) => [side, turned(name.way, rail, toward)] as const).map(([side, points]): Trace => (titles[side] = linked
     ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
     : { points, via: false, bundle: bundle++, delay: 0, gap: { ...name.gap, right: right + 20 }, pads: [0, right - name.gap.left], open: true }));
 

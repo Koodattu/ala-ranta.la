@@ -2,7 +2,7 @@
 // of its own, and going there sends light along the traces between them.
 import { chosenLanguage, language, setLanguage } from "../language";
 import { Flight } from "./flight";
-import { gapFor, join, type Shore } from "./land";
+import { besides, corner, gapFor, join, type Shore } from "./land";
 import { load } from "./pages";
 import { planOf } from "./plans";
 import { after, door, lengthOf, opposite, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
@@ -77,7 +77,7 @@ function settle(element: HTMLElement): Station {
   const station: Station = {
     path, element, ground, spot: { x, y }, parent,
     tone: toneOf(element), title: find(".title", element), links: all("[data-item]", element),
-    scroll: 0, side: parent ? "left" : "top", height: 0, words: [],
+    scroll: 0, side: "top", height: 0, words: [],
   };
   stations.set(path, station);
   connectAll(station);
@@ -154,7 +154,6 @@ function ready(station: Station) {
       width, height: station.height, view: height, pitch: pitchOn(), stacked: !wide.matches,
       title: station.words[0],
       ways: links.filter((link) => link.closest(".menu")).map((link) => sideOf(station, link)),
-      inner: Boolean(station.parent),
       links: links.map((link, i) => {
         const box = station.words[i + 1];
         const mark = link.querySelector(".mark");
@@ -237,6 +236,7 @@ type Trip = {
   distance: Point;
   scroll: [number, number];
   tones: [Tone, Tone];
+  /** From where the board is that the trip goes to. */
   land: Mesh;
   way: Mesh;
   /** What is seen of each board. The land is all around that. */
@@ -330,10 +330,10 @@ function draw(now: number) {
   scene.begin(pose, weight, current.tone);
 
   const shown = trip?.from ?? current;
-  const base = (station: Station, offset: Point, strength = 1) => {
+  const base = (station: Station, offset: Point, mesh = station.mesh!, evenly = true) => {
     const dark = station.element.classList.contains("unseen");
     const spreading = wave && !wave.intro && station === current;
-    scene!.rest(station.mesh!, offset, strength, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6);
+    scene!.rest(mesh, offset, 1, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6, evenly);
   };
   if (!trip) base(shown, zero);
   else {
@@ -343,7 +343,8 @@ function draw(now: number) {
     scene.frame(views[1]);
     base(to, distance);
     scene.frame();
-    scene.rest(land, zero, 1, lamp);
+    // Closer to a board that hasn't been on yet, the land gets as dim as that.
+    base(to, distance, land, false);
   }
 
   // Light in the board that it is on, and nowhere else.
@@ -454,11 +455,12 @@ function draw(now: number) {
     if (!link.charges.length) links.delete(trace);
   }
 
-  // Where you are stays connected, up to its name.
+  // Where you are stays connected, up to its name, until you leave.
   const title = current.cell.titles[current.side];
-  if (title) {
+  const connected = trip && !trip.arrived ? Math.max(0, 1 - trip.at / 300) : Math.min(1, (now - lit) / 500);
+  if (title && connected) {
     scene.frame(inside?.[trip!.arrived ? 1 : 0]);
-    scene.pulse(current.mesh!, current.cell.traces.indexOf(title), trip?.arrived ? trip.distance : zero, 1e6, 1, 0.55 * Math.min(1, (now - lit) / 500), { oldest: 420, span: [1, 1e6] });
+    scene.pulse(current.mesh!, current.cell.traces.indexOf(title), trip?.arrived ? trip.distance : zero, 1e6, 1, 0.55 * connected, { oldest: 420, span: [1, 1e6] });
   }
   scene.frame();
 
@@ -540,9 +542,10 @@ function put({ element }: Station, pose?: Pose, { x, y } = zero) {
   element.style.transform = pose ? `translate(${x - pose.x}px, ${y - pose.y}px)` : "";
 }
 
-/** Over which side of its board the light leaves, on the way to another. */
-function sideTo(from: Station, to: Station): Side {
-  if (to.parent === from.path && door(from.cell!, linkTo(from, to.path), "right", width, from.height)) return "right";
+/** Whether a board opens from a line over the right edge of the one that it belongs to. */
+const opensFrom = (parent: Station, child: Station) => child.parent === parent.path && Boolean(door(parent.cell!, linkTo(parent, child.path), "right", width, parent.height));
+/** Whether the way to another board is up or down. */
+function wayTo(from: Station, to: Station): Side {
   // The order of the headings is the one from the top down.
   const order = places().map(({ path }) => path);
   const [a, b] = [from, to].map(({ path, parent }) => order.indexOf(parent ?? path));
@@ -624,52 +627,59 @@ function fly(to: Station, animate: boolean) {
     }
 
     const [a, b] = [ready(from), ready(to)];
-    const side = sideTo(from, to);
+    // Back from a board is the same way as to it.
+    const [opens, closes] = [opensFrom(from, to), opensFrom(to, from)];
+    const side = opens ? "right" : closes ? "top" : wayTo(from, to);
+    const into = opens ? "top" : closes ? "right" : opposite[side];
     const chosen = [to.path, to.parent, `/${to.path.split("/")[1]}/`].reduce((found, path) => (found < 0 && path ? linkTo(from, path) : found), -1);
-    const entry = to === home ? linkTo(home, from.parent ?? from.path) : -1;
-    reachedFrom(to, opposite[side]);
-    const [exit, entrance] = [wayOut(from, chosen, side, from.scroll), wayOut(to, entry, opposite[side], down)];
+    const entry = closes ? linkTo(to, from.path) : to === home ? linkTo(home, from.parent ?? from.path) : -1;
+    if (!closes) reachedFrom(to, into);
+    const [exit, entrance] = [wayOut(from, chosen, side, from.scroll), wayOut(to, entry, into, down)];
     const link = exit.trace === a.titles[side] ? -1 : chosen;
     const out = exit.seen(after(exit.trace));
     const inward = entrance.seen(entrance.trace.points);
     // How far the camera goes. Nothing is ever in the way between two boards, so it always goes straight.
-    const level = side === "right";
-    const sign = side === "top" ? -1 : 1;
+    const pitch = pitchOn();
     const [last, first] = [tip(out), tip(inward)];
-    const apart = { x: to.spot.x - from.spot.x, y: to.spot.y - from.spot.y };
-    const [x, y] = level ? [0, clampTo(apart.y * 0.35, -0.3, 0.3) * height] : [clampTo(apart.x * 0.7, -1, 1) * (wide.matches ? 0.8 : 0.4) * width, 0];
-    const distance = level
-      ? { x: sign * (width + gapFor(width, [y, y + first.y - down - last.y + from.scroll])), y: y + from.scroll - down }
-      : { x, y: sign * (height + gapFor(height, [x, x + first.x - last.x])) + from.scroll - down };
+    const beside = opens ? besides(width, height, last.y - from.scroll) : besides(width, height, first.y - down);
+    const x = clampTo((to.spot.x - from.spot.x) * 0.7, -1, 1) * (wide.matches ? 0.5 : 0.4) * width;
+    const y = height + gapFor(height, x, pitch);
+    const [across, along] = opens ? [beside.x, beside.y] : closes ? [-beside.x, -beside.y] : [x, side === "top" ? -y : y];
+    const distance = { x: across, y: along + from.scroll - down };
     const shift = ({ x, y }: Point) => ({ x: x + distance.x, y: y + distance.y });
     const inside = inward.slice().reverse().map(shift);
     const seenOf = ({ left, top, right, bottom }: Box, move: Point): Box => ({ left: left + move.x, top: top + move.y, right: right + move.x, bottom: bottom + move.y });
     const views: [Box, Box] = [exit.view, seenOf(entrance.view, distance)];
-    const pitch = pitchOn();
     const shores: Shore[] = [{ traces: showing(from), view: views[0], move: zero, light: last }, { traces: showing(to), view: views[1], move: distance, light: inside[0] }];
-    const { traces, way } = sign > 0 ? join(shores[0], shores[1], !level, pitch) : join(shores[1], shores[0], !level, pitch);
-    if (sign < 0) way.reverse();
+    const up = side === "top";
+    if (up) shores.reverse();
+    const { traces, way } = (opens || closes ? corner : join)(shores[0], shores[1], pitch);
+    if (up) way.reverse();
     const path = [...out, ...way.slice(1, -1), ...inside].filter((p, i, points) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.01);
-    const flight = new Flight(path, { x: 0, y: from.scroll }, { x: distance.x, y: distance.y + down }, width, height, to === home);
+    const flight = new Flight(path, { x: 0, y: from.scroll }, { x: distance.x, y: distance.y + down }, width, height, entry >= 0);
     // The light goes into the name of a board and stays there: the ring on the other side of it is dark.
     const { trace } = entrance;
-    const open = trace === b.titles[opposite[side]];
+    const open = trace === b.titles[into];
     const gap = trace.gap && inside.some(({ y }) => Math.abs(y - trace.gap!.y - distance.y) < 1) ? { left: trace.gap.left + distance.x, right: trace.gap.right + distance.x + (open ? 20 : 0), y: trace.gap.y + distance.y } : undefined;
     const named = entry < 0 ? to.title : to.links[entry];
     const tones: [Tone, Tone] = [link < 0 ? from.tone : toneOf(from.links[link]), to.tone];
     // Each trace has the color of the board that it is close to.
-    const mixed = (point: Point): [number, number, number, number] => {
-      const [near, far] = views.map(({ left, top, right, bottom }, i) => {
+    const between = (point: Point) => {
+      const sides = views.map(({ left, top, right, bottom }) => {
         const edge = { x: clampTo(point.x, left, right), y: clampTo(point.y, top, bottom) };
-        const cell = i ? b : a;
-        return { away: Math.hypot(point.x - edge.x, point.y - edge.y), shade: cell.shade(i ? { x: edge.x - distance.x, y: edge.y - distance.y } : edge) };
+        return { edge, away: Math.hypot(point.x - edge.x, point.y - edge.y) };
       });
-      const share = near.away / (near.away + far.away || 1);
-      return near.shade.map((value, i) => value + (far.shade[i] - value) * share) as [number, number, number, number];
+      return { edges: sides.map(({ edge }) => edge), share: sides[0].away / (sides[0].away + sides[1].away || 1) };
+    };
+    const back = ({ x, y }: Point) => ({ x: x - distance.x, y: y - distance.y });
+    const mixed = (point: Point) => {
+      const { edges, share } = between(shift(point));
+      const [near, far] = [a.shade(edges[0]), b.shade(back(edges[1]))];
+      return near.map((value, i) => value + (far[i] - value) * share) as [number, number, number, number];
     };
     trip = {
-      flight, from, to, distance, scroll: [from.scroll, down], tones, link, views, 
-      land: scene.mesh(traces.map((points) => ({ points, via: false, bundle: 0, delay: 0 })), mixed, () => 1, pitch),
+      flight, from, to, distance, scroll: [from.scroll, down], tones, link, views,
+      land: scene.mesh(traces.map((trace) => ({ ...trace, points: trace.points.map(back), bundle: 0, delay: 0 })), mixed, (point) => between(shift(point)).share, pitch),
       // Only the light in it is drawn, by when it gets where.
       way: scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap, pads: gap && [0, 0], open }], () => [0, 0, 0, 0], () => 1, pitch, (length) => flight.when(length)),
       word: gap && { element: named, gap, left: to.words[entry + 1].left + distance.x },

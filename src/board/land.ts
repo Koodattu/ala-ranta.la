@@ -1,165 +1,188 @@
-// What is between two boards on a trip. Every trace that leaves the one goes on to
-// the other: side by side with the ones next to it, or into one of them.
+// What is between two boards on a trip. The light has one line from the one to the other, the same
+// one in both directions. What runs next to it on both boards goes along, and the rest turns away.
 import type { Box, Point } from "./router";
-import type { Side, Trace } from "./routes";
-
-/** Along the edge that the trip goes out over, and in the direction of the trip. */
-type Spot = [along: number, onward: number];
-/** Where a trace comes out of a board, and how it gets there from around a corner. */
-type End = { at: number; lead: Spot[]; light?: boolean };
+import { noise, wire, type Side, type Trace } from "./routes";
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-/** Room for the bends, besides what the boards are apart sideways. */
+/** Further than is ever seen on a trip. */
+const away = 6000;
+/** The room for the bends between two boards, in shares of the screen. */
 const least = 0.24;
+/** So many lines turn away on each side of the light. More than that would get in its way: the outer ones end in a via. */
+const most = 6;
+/** The distance between lines next to each other, in pitches. */
+const step = 1.6;
 
-/** How far apart two boards are, so that every trace gets from one to the other at 45°. `aside` is how far they are shifted, and the light in between. */
-export const gapFor = (size: number, aside: number[]) => Math.round(Math.max(...aside.map(Math.abs)) + size * least);
+/** How far apart two boards are that are below each other, when one is this far to the side. The light may also go over to another lane. */
+export const gapFor = (size: number, aside: number, pitch: number) => Math.round(Math.abs(aside) + size * least + pitch * step * 4);
 
-/** Where traces cross the edges of what is seen of a board. */
-function ends(traces: Trace[], view: Box, move: Point): Record<Side, Point[]> {
-  const found: Record<Side, Point[]> = { left: [], top: [], right: [], bottom: [] };
+/** Where a board is that opens from a line over the right edge of another: to the right of that, and as much lower as the line needs to get into the top of it. */
+export const besides = (width: number, height: number, line: number) => ({ x: Math.round(width * 1.1), y: Math.round(line + height * 0.17) });
+
+/** Where a trace crosses the edge of what is seen of a board. */
+type End = Point & Pick<Trace, "loose">;
+/** All of them, from the left to the right or from the top down. */
+function ends(traces: Trace[], view: Box, move: Point): Record<Side, End[]> {
+  const found: Record<Side, End[]> = { left: [], top: [], right: [], bottom: [] };
   const { left, top, right, bottom } = view;
   const isIn = ({ x, y }: Point) => x > left && x < right && y > top && y < bottom;
-  for (const { points } of traces) {
+  for (const { points, loose } of traces) {
     for (let i = 1; i < points.length; i++) {
       let [a, b] = [points[i - 1], points[i]].map(({ x, y }) => ({ x: x + move.x, y: y + move.y }));
       if (isIn(a) === isIn(b)) {
         // It may still come in on one side and leave on another.
         if (isIn(a) || a.x !== b.x || a.x <= left || a.x >= right || Math.min(a.y, b.y) > top || Math.max(a.y, b.y) < bottom) continue;
-        found.top.push({ x: a.x, y: top });
-        found.bottom.push({ x: a.x, y: bottom });
+        found.top.push({ x: a.x, y: top, loose });
+        found.bottom.push({ x: a.x, y: bottom, loose });
         continue;
       }
       if (isIn(b)) [a, b] = [b, a];
       const shares: [Side, number][] = [
-        ["left", b.x <= left ? (left - a.x) / (b.x - a.x) : 1], ["right", b.x >= right ? (right - a.x) / (b.x - a.x) : 1],
-        ["top", b.y <= top ? (top - a.y) / (b.y - a.y) : 1], ["bottom", b.y >= bottom ? (bottom - a.y) / (b.y - a.y) : 1],
+        ["left", b.x <= left ? (left - a.x) / (b.x - a.x) : Infinity], ["right", b.x >= right ? (right - a.x) / (b.x - a.x) : Infinity],
+        ["top", b.y <= top ? (top - a.y) / (b.y - a.y) : Infinity], ["bottom", b.y >= bottom ? (bottom - a.y) / (b.y - a.y) : Infinity],
       ];
       const [side, share] = shares.reduce((best, other) => (other[1] < best[1] ? other : best));
-      found[side].push({ x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share });
+      found[side].push({ x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, loose });
     }
+  }
+  // Lines that share the last part are one.
+  for (const side of ["left", "top", "right", "bottom"] as const) {
+    const at = side === "left" || side === "right" ? "y" : "x";
+    found[side] = found[side].sort((p, q) => p[at] - q[at]).filter((p, i, all) => !i || p[at] - all[i - 1][at] > 1.5);
   }
   return found;
 }
 
-/** Between two lines, or undefined when they don't meet. */
-function meet(a: Spot, b: Spot, c: Spot, d: Spot): Spot | undefined {
-  const [p, q, r, s] = [b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]];
-  const turn = p * s - q * r;
-  if (Math.abs(turn) < 1e-6) return;
-  const t = ((c[0] - a[0]) * s - (c[1] - a[1]) * r) / turn;
-  const u = ((c[0] - a[0]) * q - (c[1] - a[1]) * p) / turn;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + p * t, a[1] + q * t] : undefined;
-}
-
+type Strand = Pick<Trace, "points" | "via" | "loose">;
 /** One of the boards: what is seen of it, where it is, and where the light crosses its edge. */
 export type Shore = { traces: Trace[]; view: Box; move: Point; light: Point };
 export type Land = {
-  traces: Point[][];
+  traces: Strand[];
   /** The way of the light, from the edge of one board to that of the other. */
   way: Point[];
 };
 
-/** Joins what comes out of board `a` to what goes into board `b`, below it or on the right of it. The light goes through these places on their edges. */
-export function join(a: Shore, b: Shore, down: boolean, pitch: number): Land {
-  const spot = ({ x, y }: Point): Spot => (down ? [x, y] : [y, x]);
-  const point = ([along, onward]: Spot): Point => (down ? { x: along, y: onward } : { x: onward, y: along });
-  const [before, after, less, more] = (down ? ["top", "bottom", "left", "right"] : ["left", "right", "top", "bottom"]) as Side[];
-  const spread = pitch * 1.4;
-  const traces: Point[][] = [];
+/** Those on both sides of the light, from the closest one outwards. */
+const besideOf = (all: End[], light: Point, at: "x" | "y") => [
+  all.filter((p) => p[at] < light[at] - 1.5).reverse(),
+  all.filter((p) => p[at] > light[at] + 1.5),
+];
 
-  const read = ({ traces: all, view, move, light }: Shore, facing: Side, first: boolean) => {
-    const found = ends(all, view, move);
-    const [low, high] = [spot({ x: view.left, y: view.top })[0], spot({ x: view.right, y: view.bottom })[0]];
-    const [mine] = spot(light);
-    const list: End[] = [...found[facing].map((p) => ({ at: spot(p)[0], lead: [spot(p)] })), { at: mine, lead: [spot(light)], light: true }]
-      .sort((p, q) => p.at - q.at || Number("light" in q) - Number("light" in p))
-      .filter((end, i, sorted) => ("light" in end || Math.abs(end.at - mine) > 1.5) && (!i || "light" in end || end.at - sorted[i - 1].at > 1.5));
-    // On the sides, the closest ones turn around the corner. Those behind them go straight on.
-    for (const [side, edge, away] of [[less, low, -1], [more, high, 1]] as const) {
-      const beside = found[side].map(spot).sort((p, q) => (first ? q[1] - p[1] : p[1] - q[1])).filter((p, i, sorted) => !i || Math.abs(p[1] - sorted[i - 1][1]) > 1.5);
-      beside.forEach(([, onward], i) => {
-        const from: Spot = [edge, onward];
-        if (i >= 7) return void traces.push([from, [edge + away * 6000, onward] as Spot].map(point));
-        const at = edge + away * (spread * 3 + i * spread);
-        const cut = Math.min(14, Math.abs(at - edge) * 0.5) * (first ? 1 : -1);
-        const end: End = { at, lead: [from, [at - away * Math.abs(cut), onward], [at, onward + cut]] };
-        if (away < 0) list.unshift(end);
-        else list.push(end);
-      });
-    }
-    return list;
-  };
-  const from = read(a, after, true);
-  const to = read(b, before, false);
-  const [start, stop] = [spot({ x: a.view.right, y: a.view.bottom })[1], spot({ x: b.view.left, y: b.view.top })[1]];
+/** What leaves a board on a side where there is nothing goes straight on. */
+const onward = (found: Partial<Record<Side, End[]>>, sides: Side[]) => sides.flatMap((side) => (found[side] ?? []).map((p): Strand => {
+  const by = side === "left" || side === "top" ? -away : away;
+  return { points: [p, side === "left" || side === "right" ? { x: p.x + by, y: p.y } : { x: p.x, y: p.y + by }], via: false, loose: p.loose };
+}));
+
+/** From board `a` down to board `b`, which may also be to the side of it. */
+export function join(a: Shore, b: Shore, pitch: number): Land {
+  const [from, to] = [a, b].map(({ traces, view, move }) => ends(traces, view, move));
+  const [start, stop] = [a.view.bottom, b.view.top];
   const gap = stop - start;
-  const shift = spot({ x: b.view.left, y: b.view.top })[0] - spot({ x: a.view.left, y: a.view.top })[0];
-  const slack = Math.max(0, gap - Math.abs(shift) - 40);
+  const shift = b.view.left - a.view.left;
 
-  // From the light outwards, each goes to the one that is about across from it.
-  const [i0, j0] = [from.findIndex(({ light }) => light), to.findIndex(({ light }) => light)];
-  const pairs: [number, number][] = [[i0, j0]];
-  for (const by of [1, -1]) {
-    for (let [i, j] = [i0 + by, j0 + by]; from[i] && to[j];) {
-      const off = (to[j].at - shift - from[i].at) * by;
-      if (Math.abs(off) <= slack && Math.abs(to[j].at - from[i].at) < gap - 30) {
-        pairs.push([i, j]);
-        i += by;
-        j += by;
-      } else if (off > 0) i += by;
-      else j += by;
+  type Line = { from: number; to: number; bend: number };
+  const line = (x: number, y: number, bend: number): Line => ({ from: x, to: y, bend: clamp(bend, start + 6, Math.max(start + 6, stop - Math.abs(y - x) - 6)) });
+  const pointsOf = ({ from: x, to: y, bend }: Line): Point[] => [{ x, y: start }, ...(Math.abs(y - x) > 0.5 ? [{ x, y: bend }, { x: y, y: bend + Math.abs(y - x) }] : []), { x: y, y: stop }];
+  /** Where a line is at some height. */
+  const at = ({ from: x, to: y, bend }: Line, height: number) => x + Math.sign(y - x) * clamp(height - bend, 0, Math.abs(y - x));
+
+  const [above, below] = [besideOf(from.bottom, a.light, "x"), besideOf(to.top, b.light, "x")];
+  /** Everything around the light, when that bends there, and how much room is missing for it. */
+  const lay = (bend: number, tight: number) => {
+    const light = line(a.light.x, b.light.x, bend);
+    const lines: Strand[] = [{ points: pointsOf(light), via: false }];
+    let lack = 0;
+    for (const [n, side] of [-1, 1].entries()) {
+      const [out, into] = [above[n], below[n]];
+      // Side by side with the light, as long as they are about across from each other.
+      let last = light;
+      let paired = 0;
+      for (; out[paired] && into[paired]; paired++) {
+        const [{ x, loose }, { x: y, loose: other }] = [out[paired], into[paired]];
+        const [before, after] = [Math.abs(x - last.from), Math.abs(y - last.to)];
+        if (loose !== other || Math.abs(before - after) > gap * 0.3 || Math.abs(y - x) > gap - 12) break;
+        // At 45°, as far apart around the bends as where they are closest.
+        const next = line(x, y, last.bend + (Math.sign(y - x) || Math.sign(last.to - last.from)) * side * (before - Math.min(before, after) * Math.SQRT2));
+        const apart = Math.min(...[last, next].flatMap(({ bend, from, to }) => [bend, bend + Math.abs(to - from)]).map((height) => (at(next, height) - at(last, height)) * side));
+        if (apart < Math.min(before, after) * 0.9) break;
+        lines.push({ points: pointsOf(next), via: false, loose });
+        last = next;
+      }
+      // The others turn away side by side in the middle, those from above over those from below.
+      const [others, more] = [out, into].map((all) => all.slice(paired, paired + most));
+      const room = Math.min(pitch * step * tight, (gap - 40) / (others.length + more.length || 1));
+      const middle = (start + stop + (others.length - more.length) * room) / 2;
+      const turn = (all: End[], outer: End[], edge: number, toward: 1 | -1, reaches: (x: number) => number) => {
+        let limit = middle;
+        outer.forEach(({ x, loose }, i) => lines.push({ points: [{ x, y: edge }, { x, y: edge + (8 + noise(i) * 18) * toward }], via: true, loose }));
+        all.forEach(({ x, loose }, i) => {
+          // Before the line next to it gets there, when that goes to the same side. The outer ones turn first.
+          limit = Math.min((limit - edge) * toward, reaches(x) - room * 1.5) - (i ? room : room / 2);
+          const least = (outer.length ? 38 : 5) + (all.length - 1 - i) * room;
+          lack += Math.max(0, least - limit);
+          limit = edge + Math.max(least, limit) * toward;
+          lines.push({ points: aside({ x, y: edge }, limit, side), via: false, loose });
+        });
+      };
+      const over = Math.abs(last.to - last.from);
+      turn(others, out.slice(paired + most), start, 1, (x) => ((last.to - x) * side > -room ? last.bend - start + Math.abs(x - last.from) : Infinity));
+      turn(more, into.slice(paired + most), stop, -1, (x) => ((last.from - x) * side > -room ? stop - last.bend - over + Math.abs(x - last.to) : Infinity));
     }
-  }
-  pairs.sort(([p], [q]) => p - q);
+    return { lines, lack };
+  };
 
   // The camera goes straight from one board to the other, so it sees the bend when that is late for
   // light on the side that it moves away from the other boards on, and early on the other side.
-  const inView = (from[i0].at - spot({ x: a.view.left, y: a.view.top })[0]) / (spot({ x: a.view.right, y: a.view.bottom })[0] - spot({ x: a.view.left, y: a.view.top })[0]);
-  const early = 0.5 + Math.sign(shift) * (inView - 0.5) * 0.9;
+  const slack = gap - Math.abs(b.light.x - a.light.x);
+  const early = 0.5 + Math.sign(shift) * ((a.light.x - a.view.left) / (a.view.right - a.view.left) - 0.5) * 0.9;
+  const shares = Array.from({ length: 20 }, (_, i) => (i + 0.5) / 20).sort((p, q) => Math.abs(p - early) - Math.abs(q - early));
+  const { lines } = [1, 0.75, 0.55].flatMap((tight) => shares.map((share) => lay(start + slack * share, tight)))
+    .reduce((best, other) => (other.lack < best.lack - 0.5 ? other : best));
+  return { traces: [...onward(from, ["left", "right"]), ...onward(to, ["left", "right"]), ...lines], way: lines[0].points };
+}
+/** Straight up or down to some height, and off to one side there. */
+const aside = ({ x, y }: Point, level: number, side: number) => wire([{ x, y }, { x, y: level }, { x: x + side * away, y: level }], 22);
 
-  // At 45°, with the same distance around the bends to the next one.
-  const lines = pairs.map(([i, j], n) => {
-    const [x, y] = [from[i].at, to[j].at];
-    const over = Math.abs(y - x);
-    let first = n;
-    while (first > 0 && from[pairs[first][0]].at - from[pairs[first - 1][0]].at < pitch * 2.5) first--;
-    const late = Math.sign(y - x) * (x - from[pairs[first][0]].at) * (Math.SQRT2 - 1);
-    const bend = start + clamp((gap - over) * early + late, 4, Math.max(4, gap - over - 4));
-    const middle: Spot[] = over > 0.5 ? [[x, bend], [y, bend + over]] : [];
-    return { i, j, line: [...from[i].lead, ...middle, ...to[j].lead.slice().reverse()] };
+/** From the right edge of a board into the top of the one that opens there. */
+export function corner(a: Shore, b: Shore, pitch: number): Land {
+  const [from, to] = [a, b].map(({ traces, view, move }) => ends(traces, view, move));
+  const [edge, top] = [a.view.right, b.view.top];
+  const traces = [...onward(from, ["left", "top", "bottom"]), ...onward(to, ["right", "bottom"])];
+  const apart = pitch * step;
+
+  const [over, under] = besideOf(from.right, a.light, "y");
+  const [left, right] = besideOf(to.top, b.light, "x");
+  const bent = (p: Point, q: Point, cut: number) => [p, { x: q.x - cut, y: p.y }, { x: q.x, y: p.y + cut }, q];
+  const cutOf = (p: Point, q: Point, cut: number) => clamp(cut, 4, Math.min(q.x - edge, top - p.y) - 6);
+  const cut = cutOf(a.light, b.light, away);
+  const way = bent(a.light, b.light, cut);
+  traces.push({ points: way, via: false });
+  let last = { p: a.light, q: b.light, cut };
+  const paired = Math.min(over.length, right.length);
+  for (let i = 0; i < paired; i++) {
+    const [p, q] = [over[i], right[i]];
+    const [x, y] = [q.x - last.q.x, last.p.y - p.y];
+    last = { p, q, cut: cutOf(p, q, last.cut + x + y - Math.min(x, y) * Math.SQRT2) };
+    traces.push({ points: bent(p, q, last.cut), via: false, loose: p.loose || q.loose });
+  }
+  traces.push(...onward({ right: over.slice(paired), top: right.slice(paired) }, ["right", "top"]));
+
+  // What is left inside of the bend goes along with the light, and down between the boards with everything else there.
+  const along = new Map<Point, Point[]>();
+  last = { p: a.light, q: b.light, cut };
+  for (const q of left) {
+    const p = { x: edge, y: last.p.y + apart };
+    const x = last.q.x - q.x;
+    last = { p, q, cut: Math.max(4, Math.min(last.cut - x - apart + Math.min(x, apart) * Math.SQRT2, top - p.y - 6)) };
+    along.set(q, [q, { x: q.x, y: p.y + last.cut }, { x: q.x - last.cut, y: p.y }]);
+  }
+  const channel = [...to.left.slice().reverse(), ...left.slice().reverse(), ...under.slice()];
+  const room = Math.min(apart, (b.view.left - edge - 12) / (channel.length + 1));
+  channel.forEach((p, i) => {
+    const x = b.view.left - 6 - (i + 1) * room;
+    const before = along.get(p) ?? [p];
+    traces.push({ points: [...before.slice(0, -1), ...wire([before[before.length - 1], { x, y: before[before.length - 1].y }, { x, y: p.y + away }], 14)], via: false, loose: p.loose });
   });
-  for (const { line } of lines) traces.push(line.map(point));
-
-  // The others run into one of those next to them.
-  const rest = (all: End[], used: Set<number>, first: boolean) => all.forEach((end, i) => {
-    if (used.has(i)) return;
-    const own = lines.map((line) => ({ line: line.line, at: line[first ? "i" : "j"] }));
-    const beside = [own.filter(({ at }) => at < i).pop(), own.find(({ at }) => at > i)].filter((other) => other !== undefined);
-    const onward = first ? 1 : -1;
-    const edge = first ? start : stop;
-    const foot = end.lead[end.lead.length - 1];
-    let best: Spot[] | undefined;
-    let shortest = Infinity;
-    for (const { line, at } of beside) {
-      const toward = Math.sign(at - i);
-      for (const share of [0.06, 0.2, 0.35, 0.5, 0.65, 0.8]) {
-        const turn: Spot = [end.at, edge + onward * gap * share];
-        const last: Spot = [end.at + toward * gap, turn[1] + onward * gap];
-        for (let n = 1; n < line.length; n++) {
-          // It may also be reached before the turn.
-          const [early, hit] = [meet(foot, turn, line[n - 1], line[n]), meet(turn, last, line[n - 1], line[n])];
-          const there = early ?? hit;
-          if (!there || (there[1] - edge) * onward > gap - 6) continue;
-          const length = Math.abs(there[1] - foot[1]);
-          if (length < shortest) [best, shortest] = [early ? [there] : [turn, there], length];
-        }
-      }
-    }
-    traces.push([...end.lead, ...(best ?? [[end.at, edge + onward * gap * 0.4] as Spot])].map(point));
-  });
-  rest(from, new Set(pairs.map(([i]) => i)), true);
-  rest(to, new Set(pairs.map(([, j]) => j)), false);
-
-  return { traces, way: lines.find(({ i }) => i === i0)!.line.map(point) };
+  return { traces, way };
 }

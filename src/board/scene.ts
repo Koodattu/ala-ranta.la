@@ -96,7 +96,7 @@ uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
 uniform vec4 pulse; // head, speed, direction, oldest
 uniform vec2 span; // where a pulse shows
-uniform float dim;
+uniform float dim, evenly;
 uniform vec3 lamp;
 out vec4 result;
 
@@ -112,6 +112,7 @@ void main() {
   float core = clamp((weight * 0.5 - away) * sharp + 0.5, 0.0, 1.0);
   if (kind == 0) {
     float lit = dim < 1.0 ? mix(dim, 1.0, smoothstep(-60.0, 260.0, ageInWave())) : 1.0;
+    lit = mix(1.0, lit, max(calm, evenly));
     vec2 off = place - lamp.xy;
     result = min(vec4(1.0), color * core * open * lit * (1.0 + lamp.z * exp(-dot(off, off) / 60000.0)));
     return;
@@ -398,11 +399,12 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.scissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
     },
 
-    /** The traces themselves, `dim` ahead of a wave that hasn't got there. A `lamp` lights up what is around it. */
-    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0) {
+    /** The traces themselves, `dim` ahead of a wave that hasn't got there. Not `evenly`, that is by how calm it is where. A `lamp` lights up what is around it. */
+    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true) {
       if (strength <= 0) return;
       setLines(offset, 0, strength, weight * 0.5 + 1);
       gl.uniform1f(lines.at("dim"), dim);
+      gl.uniform1f(lines.at("evenly"), Number(evenly));
       gl.uniform3f(lines.at("lamp"), lamp?.x ?? 0, lamp?.y ?? 0, lamp ? 3.2 : 0);
       if (wave) setWave(wave, elapsed);
       even();
