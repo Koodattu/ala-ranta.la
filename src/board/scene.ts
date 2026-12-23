@@ -1,16 +1,24 @@
 // Draws the traces and the light in them on the graphics card. The traces are
 // sent there once, so moving over the board costs next to nothing.
-import { lengthOf, risen, within, type Cell, type Point, type Trace } from "./routes";
+import { lengthOf, within, type Box, type Cell, type Point, type Trace } from "./routes";
 
-/** `x` and `y` are how far the camera is from the middle of the first place. */
-export type Pose = Point & { zoom: number };
-export type Mesh = { traces: Trace[]; array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ranges: [number, number][]; count: number };
+/** `x` and `y` are how far the camera is from the top left of the board that it started from. */
+export type Pose = Point;
+export type Mesh = { traces: Trace[]; array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ranges: [number, number][]; /** What of it is drawn at rest. */ parts: [number, number][] };
 
-// Light cools behind its front, at the same rate everywhere. Stops are ages in milliseconds.
-const cooling: [number, string][] = [
-  [0, "#f5ffff00"], [16, "#f5ffff"], [80, "#7deeff"], [260, "#1fb4ffcc"], [700, "#1684ff80"],
-  [1300, "#1670ff55"], [2400, "#1157e228"], [4200, "#0850c400"],
+export type Color = [number, number, number];
+/** What electricity looks like on a board: when it is fresh, and as it cools down. */
+export type Tone = { spark: Color; ember: Color; wire: Color };
+
+// Light cools behind its front, at the same rate everywhere. Stops are ages in milliseconds,
+// how far it is from the spark to the ember, how dark it is by then, and how much of it shows.
+const cooling: [number, number, number, number][] = [
+  [0, -0.8, 1, 0], [16, -0.8, 1, 1], [80, 0, 1, 1], [260, 0.72, 1, 0.8], [700, 1, 1, 0.5],
+  [1300, 1, 0.9, 0.33], [2400, 1, 0.8, 0.16], [4200, 1, 0.65, 0],
 ];
+export const blend = (a: Color, b: Color, share: number) => a.map((value, i) => value + (b[i] - value) * share) as Color;
+/** The color around a spark. */
+export const glowOf = ({ spark, ember }: Tone) => blend(spark, ember, 0.45);
 export const coolTime = 4200;
 /** How wide a trace is, in the distance between two. */
 export const lineWeight = 0.36;
@@ -58,7 +66,7 @@ layout(location=1) in vec2 normal;
 layout(location=2) in vec4 shade;
 layout(location=3) in vec4 more; // distance along the trace, side, calm, delay
 uniform vec2 shift, screen;
-uniform float zoom, reach, weight;
+uniform float reach, weight;
 out vec2 place;
 out vec4 color;
 out float along, side, calm;
@@ -72,7 +80,7 @@ void main() {
   calm = more.z;
   delay = ring ? more.w - 10.0 : more.w;
   color = shade;
-  gl_Position = vec4((place + shift) * zoom / screen * vec2(1, -1), 0, 1);
+  gl_Position = vec4((place + shift) / screen * vec2(1, -1), 0, 1);
 }`;
 
 const lineFragment = `${head}
@@ -81,14 +89,14 @@ in vec4 color;
 in float along, side, calm;
 flat in float delay;
 uniform sampler2D cooling;
+uniform vec4 tint; // rows of the tones, and from where to where along a trace one becomes the other
 uniform int kind; // 0 at rest, 1 a wave, 2 a pulse
-uniform float weight, sharp, strength, quiet;
+uniform float weight, sharp, strength, quiet, under;
 uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
 uniform vec4 pulse; // head, speed, direction, oldest
 uniform vec2 span; // where a pulse shows
-uniform vec4 pane;
-uniform float hush, dim;
+uniform float dim;
 uniform vec3 lamp;
 out vec4 result;
 
@@ -99,8 +107,7 @@ float ageInWave() {
 }
 
 void main() {
-  vec2 inside = smoothstep(pane.xy - 40.0, pane.xy + 10.0, place) * smoothstep(-pane.zw - 40.0, -pane.zw + 10.0, -place);
-  float open = strength * (1.0 - hush * inside.x * inside.y);
+  float open = strength;
   float away = abs(side);
   float core = clamp((weight * 0.5 - away) * sharp + 0.5, 0.0, 1.0);
   if (kind == 0) {
@@ -114,25 +121,30 @@ void main() {
   if (kind == 2) open *= step(span.x, along) * clamp((span.y - along) / 10.0, 0.0, 1.0);
   float glow = away / weight;
   float power = 0.85 * core + 0.2 * exp(-glow * glow * 0.42) + 0.05 * exp(-glow * glow * 0.09);
-  vec4 heat = texture(cooling, vec2(age / ${coolTime}.0, 0.5));
+  float cold = age / ${coolTime}.0;
+  vec4 heat = mix(texture(cooling, vec2(cold, tint.x)), texture(cooling, vec2(cold, tint.y)), smoothstep(tint.z, tint.w, along));
   result = vec4(heat.rgb * heat.a, heat.a) * power * open * mix(step(0.001, calm), calm, quiet);
+  // Light covers what is under it instead of adding to it, so the trace itself comes along.
+  if (kind == 1) result += color * core * under;
+  else result += color * core * step(span.x, along) * step(along, span.y);
 }`;
 
 const quadVertex = `${head}
 layout(location=0) in vec2 at;
 layout(location=1) in vec3 more; // place in the quad, strength
+layout(location=2) in vec3 color;
 uniform vec2 shift, screen;
-uniform float zoom;
-out vec3 what;
+out vec3 what, glow;
 out vec2 place;
 void main() {
   what = more;
+  glow = color;
   place = at;
-  gl_Position = vec4((at + shift) * zoom / screen * vec2(1, -1), 0, 1);
+  gl_Position = vec4((at + shift) / screen * vec2(1, -1), 0, 1);
 }`;
 
 const sparkFragment = `${head}
-in vec3 what;
+in vec3 what, glow;
 in vec2 place;
 uniform int kind; // 0 a spark, 1 the dark
 uniform vec2 origin, dark;
@@ -148,7 +160,7 @@ void main() {
   if (r > 1.0) discard;
   float fade = 1.0 - r;
   float a = smoothstep(0.17, 0.09, r) + 0.62 * exp(-r * r * 26.0) + 0.2 * fade * fade * fade;
-  vec3 tint = mix(vec3(0.27, 0.8, 1.0), vec3(1.0), smoothstep(0.24, 0.08, r) * smoothstep(0.1, 0.7, what.z));
+  vec3 tint = mix(glow, vec3(1.0), smoothstep(0.24, 0.08, r) * smoothstep(0.1, 0.7, what.z));
   result = vec4(tint, 1.0) * a * what.z;
 }`;
 
@@ -178,21 +190,30 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
   const lines = program(lineVertex, lineFragment);
   const quads = program(quadVertex, sparkFragment);
 
-  const strip = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-  strip.canvas.width = 1050;
-  strip.canvas.height = 1;
-  // One color at a time: on a canvas, a faint color would lose its hue.
-  const colors = new Uint8Array(1050 * 4);
-  const parse = (hex: string) => [1, 3, 5, 7].map((i) => parseInt(hex.slice(i, i + 2) || "ff", 16));
-  for (let x = 0; x < 1050; x++) {
-    const age = ((x + 0.5) / 1050) * coolTime;
-    const i = Math.max(1, cooling.findIndex(([at]) => at >= age));
-    const [[from, a], [to, b]] = [cooling[i - 1], cooling[i]];
-    const [p, q] = [parse(a), parse(b)];
-    colors.set(p.map((value, n) => value + ((q[n] - value) * (age - from)) / (to - from)), x * 4);
-  }
+  // A row of colors for each tone.
+  const shades = 1050;
+  const most = 16;
+  const tones: Tone[] = [];
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1050, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, colors);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, shades, most, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  /** The row of a tone in there. */
+  function rowOf(tone: Tone) {
+    let row = tones.indexOf(tone);
+    if (row < 0) {
+      row = tones.push(tone) - 1;
+      const colors = new Uint8Array(shades * 4);
+      for (let x = 0; x < shades; x++) {
+        const age = ((x + 0.5) / shades) * coolTime;
+        const i = Math.max(1, cooling.findIndex(([at]) => at >= age));
+        const [p, q] = [cooling[i - 1], cooling[i]];
+        const [, toward, dark, shown] = p.map((value, n) => value + ((q[n] - value) * (age - p[0])) / (q[0] - p[0]));
+        const color = toward < 0 ? blend(tone.spark, [255, 255, 255], -toward) : blend(tone.spark, tone.ember, toward);
+        colors.set([...color.map((value) => value * dark), shown * 255], x * 4);
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, shades, 1, gl.RGBA, gl.UNSIGNED_BYTE, colors);
+    }
+    return (row + 0.5) / most;
+  }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -202,24 +223,28 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
   gl.bindVertexArray(stampArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, stampBuffer);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 32, 0);
   gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 20, 8);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 8);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
   gl.enable(gl.BLEND);
 
-  let [width, height, density] = [1, 1, 1];
-  let pose: Pose = { x: 0, y: 0, zoom: 1 };
+  let [width, height, density, margin] = [1, 1, 1, 0];
+  let pose: Pose = { x: 0, y: 0 };
   let weight = 3;
   let sparks: number[] = [];
+  let glow: Color = [255, 255, 255];
+  let base: Tone;
 
   const shiftOf = ({ x, y }: Point) => [x - width / 2 - pose.x, y - height / 2 - pose.y] as const;
-  const quad = (x: number, y: number, size: number, strength: number, tall = size) =>
-    [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => [x + u * size, y + v * tall, u, v, strength]);
+  const quad = (x: number, y: number, size: number, strength: number, tall = size, color = glow) =>
+    [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => [x + u * size, y + v * tall, u, v, strength, color[0] / 255, color[1] / 255, color[2] / 255]);
   function stamp(data: number[]) {
     gl.bindVertexArray(stampArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, stampBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STREAM_DRAW);
-    gl.drawArrays(gl.TRIANGLES, 0, data.length / 5);
+    gl.drawArrays(gl.TRIANGLES, 0, data.length / 8);
   }
   function setLines(offset: Point, kind: number, strength: number, reach: number) {
     lines.use();
@@ -228,17 +253,30 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
     gl.uniform1f(lines.at("strength"), strength);
     gl.uniform1f(lines.at("reach"), reach);
   }
+  function setTint(from: Tone, to: Tone, [start, end]: readonly number[]) {
+    gl.uniform4f(lines.at("tint"), rowOf(from), rowOf(to), start, end);
+  }
   const light = () => gl.blendEquation(gl.FUNC_ADD);
+  /** What overlaps doesn't add up. */
+  const even = () => {
+    gl.blendEquation(gl.MAX);
+    gl.blendFunc(gl.ONE, gl.ONE);
+  };
+  const drawAll = ({ array, parts }: Mesh) => {
+    gl.bindVertexArray(array);
+    for (const [first, count] of parts) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+  };
   const setWave = (wave: Wave, elapsed: number) => {
     gl.uniform2f(lines.at("origin"), wave.origin.x, wave.origin.y);
     gl.uniform3f(lines.at("wave"), elapsed, wave.whole, wave.spread);
   };
 
   return {
-    resize(nextWidth: number, nextHeight: number, nextDensity: number) {
-      [width, height, density] = [nextWidth, nextHeight, nextDensity];
+    /** The canvas is taller than the screen by the `margin` above and below. */
+    resize(nextWidth: number, nextHeight: number, nextDensity: number, nextMargin: number) {
+      [width, height, density, margin] = [nextWidth, nextHeight, nextDensity, nextMargin];
       canvas.width = Math.round(width * density);
-      canvas.height = Math.round(height * density);
+      canvas.height = Math.round((height + margin * 2) * density);
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
 
@@ -249,11 +287,11 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       const ranges: [number, number][] = [];
       const radius = pitch * 0.5;
       // Lines meet a ring at its outer edge: on top of each other they would shine twice as bright.
-      const rim = radius + (pitch * lineWeight) / 2;
+      const rim = radius + (pitch * lineWeight) / 2 - 0.4;
       const ring = ({ x, y }: Point) => Array.from({ length: 25 }, (_, i) => ({ x: x + radius * Math.cos((i / 12) * Math.PI), y: y + radius * Math.sin((i / 12) * Math.PI) }));
-      const line = (points: Point[], { delay, gap, rise }: Trace, start: number, flat?: number, holes: Point[] = []) => {
+      const line = (points: Point[], { delay, gap, loose }: Trace, start: number, flat?: number, holes: Point[] = []) => {
         // Short pieces, so that colors can change along the way.
-        const longest = gap || times ? 14 : rise ? 24 : 40;
+        const longest = gap || times ? 14 : 40;
         const path = points.flatMap((p, i) => {
           if (!i) return [p];
           const from = points[i - 1];
@@ -278,12 +316,11 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
           const [r, g, b, a] = shade(p);
           const hidden = within(p, gap);
           const inRing = holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < rim);
-          const shown = risen(flat ?? length, rise);
-          const alpha = hidden ? 0 : a * shown;
+          const alpha = hidden || inRing ? 0 : loose ? a * 0.55 : a;
           const still = calm(p);
           const at = times ? times(flat ?? length) : (flat ?? length);
           for (const side of [-1, 1]) {
-            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || inRing || !still ? 0 : Math.max(0.002, still * shown), closed ? delay + 10 : delay);
+            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || inRing || !still ? 0 : Math.max(0.002, still), closed ? delay + 10 : delay);
           }
           if (i) {
             const n = data.length / 12;
@@ -292,20 +329,26 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
         });
         return length;
       };
-      for (const trace of traces) {
+      const isAt = (p: Point, pad: Point) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01;
+      const rings = traces.map(({ points, via, gap, pads, open, starts }) => [
+        ...(starts ? [points[0]] : []),
+        ...(pads && gap ? [{ x: gap.left, y: gap.y }, ...(open ? [] : [{ x: gap.right, y: gap.y }])] : via ? points.slice(-1) : []),
+      ]);
+      const all = rings.flat();
+      for (const [i, trace] of traces.entries()) {
         const first = indices.length;
-        const { via, gap, pads } = trace;
-        const holes = pads && gap ? [{ x: gap.left, y: gap.y }, { x: gap.right, y: gap.y }] : via ? trace.points.slice(-1) : [];
-        const points = trace.points.flatMap((p, i, all) => {
-          if (!holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01)) return [p];
+        // One trace can start at the ring of another.
+        const holes = all.filter((pad) => trace.points.some((p) => isAt(p, pad)));
+        const points = trace.points.flatMap((p, n, path) => {
+          if (!holes.some((pad) => isAt(p, pad))) return [p];
           const beside = (other?: Point) => (other ? [rim - 0.35, rim + 0.35].map((far) => {
             const share = Math.min(0.99, far / Math.hypot(other.x - p.x, other.y - p.y));
             return { x: p.x + (other.x - p.x) * share, y: p.y + (other.y - p.y) * share };
           }) : []);
-          return [...beside(all[i - 1]).reverse(), ...beside(all[i + 1])];
+          return [...beside(path[n - 1]).reverse(), ...beside(path[n + 1])];
         });
         line(points, trace, 0, undefined, holes);
-        for (const pad of holes) line(ring(pad), { ...trace, gap: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01) + 1)));
+        for (const pad of rings[i]) line(ring(pad), { ...trace, gap: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => isAt(p, pad)) + 1)));
         ranges.push([first, indices.length - first]);
       }
       const array = gl.createVertexArray()!;
@@ -319,7 +362,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i, size, gl.FLOAT, false, 48, offset);
       }
-      return { traces, array, buffers, ranges, count: indices.length };
+      return { traces, array, buffers, ranges, parts: [[0, indices.length]] };
     },
 
     drop({ array, buffers }: Mesh) {
@@ -327,24 +370,32 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       for (const buffer of buffers) gl.deleteBuffer(buffer);
     },
 
-    /** Starts a frame. `pane` is where an open page covers the board, as far as `hush` says. */
-    begin(next: Pose, nextWeight: number, pane: number[], hush: number) {
+    /** Starts a frame. Light is in this `tone` unless something else is asked for. */
+    begin(next: Pose, nextWeight: number, tone: Tone) {
       pose = next;
       weight = nextWeight;
+      base = tone;
+      glow = glowOf(tone);
       sparks = [];
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       for (const program of [lines, quads]) {
         program.use();
-        gl.uniform2f(program.at("screen"), width / 2, height / 2);
-        gl.uniform1f(program.at("zoom"), pose.zoom);
+        gl.uniform2f(program.at("screen"), width / 2, height / 2 + margin);
       }
       lines.use();
       gl.uniform1f(lines.at("weight"), weight);
-      gl.uniform1f(lines.at("sharp"), pose.zoom * density);
-      gl.uniform4f(lines.at("pane"), pane[0], pane[1], pane[2], pane[3]);
-      gl.uniform1f(lines.at("hush"), hush);
+      gl.uniform1f(lines.at("sharp"), density);
       gl.uniform1f(lines.at("quiet"), 1);
+    },
+
+    /** Only what is inside a part of the map is drawn from here on, or everything again. */
+    frame(box?: Box) {
+      if (!box) return gl.disable(gl.SCISSOR_TEST);
+      const [left, bottom] = [Math.round((box.left - pose.x) * density), Math.round((height + margin - box.bottom + pose.y) * density)];
+      const [right, top] = [Math.round((box.right - pose.x) * density), Math.round((height + margin - box.top + pose.y) * density)];
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
     },
 
     /** The traces themselves, `dim` ahead of a wave that hasn't got there. A `lamp` lights up what is around it. */
@@ -354,11 +405,8 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.uniform1f(lines.at("dim"), dim);
       gl.uniform3f(lines.at("lamp"), lamp?.x ?? 0, lamp?.y ?? 0, lamp ? 3.2 : 0);
       if (wave) setWave(wave, elapsed);
-      // Traces that touch don't add up.
-      gl.blendEquation(gl.MAX);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      gl.bindVertexArray(mesh.array);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+      even();
+      drawAll(mesh);
       light();
     },
 
@@ -371,43 +419,53 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.uniform2f(quads.at("dark"), ...wave.dark(elapsed));
       gl.uniform3f(quads.at("ground"), ...background);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      stamp(quad(width / 2, height / 2, width, 1, height));
+      stamp(quad(width / 2, height / 2, width, 1, height + margin));
     },
 
-    wave(mesh: Mesh, offset: Point, wave: Wave, elapsed: number, strength: number, quiet = 1) {
+    wave(mesh: Mesh, offset: Point, wave: Wave, elapsed: number, strength: number, quiet = 1, stack = false) {
       setLines(offset, 1, strength, weight * 4.5);
+      setTint(base, base, [0, 1]);
+      gl.uniform1f(lines.at("under"), stack ? 0 : 1);
       gl.uniform1f(lines.at("quiet"), quiet);
       setWave(wave, elapsed);
-      gl.blendFunc(gl.ONE, gl.ONE);
-      gl.bindVertexArray(mesh.array);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+      if (stack) gl.blendFunc(gl.ONE, gl.ONE);
+      else even();
+      drawAll(mesh);
+      light();
       gl.uniform1f(lines.at("quiet"), 1);
     },
 
-    /** Light in one trace, up to `head`. It cools behind it, but gets no older than `oldest`. With `quiet` at 0 it shows at full strength behind text. Only what is in the `span` shows. */
-    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1, span = [-1e6, 1e6] } = {}) {
+    /** Light in one trace, up to `head`. It cools behind it, but gets no older than `oldest`. With `quiet` at 0 it shows at full strength behind text. Only what is in the `span` shows. On the way from `first` to `then` it changes its tone. */
+    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1, span = [-1e6, 1e6], tint }: { oldest?: number; direction?: number; quiet?: number; span?: number[]; tint?: [Tone, Tone, number[]] } = {}) {
       const [first, count] = mesh.ranges[trace];
       setLines(offset, 2, strength, weight * 4.5);
       gl.uniform4f(lines.at("pulse"), head, speed, direction, oldest);
       gl.uniform2f(lines.at("span"), span[0], span[1]);
+      setTint(...(tint ?? ([base, base, [0, 1]] as const)));
       gl.uniform1f(lines.at("quiet"), quiet);
-      gl.blendFunc(gl.ONE, gl.ONE);
+      // In a corner, and where a trace meets a ring, the glow of one piece reaches over another.
+      even();
       gl.bindVertexArray(mesh.array);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+      light();
       gl.uniform1f(lines.at("quiet"), 1);
     },
 
-    spark({ x, y }: Point, offset: Point, size: number, strength: number) {
-      if (strength > 0.004) sparks.push(...quad(x + offset.x, y + offset.y, size, strength));
+    spark({ x, y }: Point, offset: Point, size: number, strength: number, color?: Color) {
+      if (strength > 0.004) sparks.push(...quad(x + offset.x, y + offset.y, size, strength, size, color));
     },
 
-    end() {
+    /** Draws the sparks so far. When they `stack`, they brighten what they are on. */
+    flush(stack = false) {
       if (!sparks.length) return;
       quads.use();
       gl.uniform1i(quads.at("kind"), 0);
       gl.uniform2f(quads.at("shift"), ...shiftOf({ x: 0, y: 0 }));
-      gl.blendFunc(gl.ONE, gl.ONE);
+      if (stack) gl.blendFunc(gl.ONE, gl.ONE);
+      else even();
       stamp(sparks);
+      light();
+      sparks = [];
     },
   };
 }

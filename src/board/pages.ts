@@ -6,23 +6,20 @@ export async function page(path: string) {
   return new DOMParser().parseFromString(await response.text(), "text/html");
 }
 
-const views = new Map<string, Promise<HTMLElement>>();
+const boards = new Map<string, Promise<HTMLElement>>();
 
-/** The page that opens at an address, fetched once and kept. */
+/** The board of a page, fetched once. */
 export function load(path: string) {
-  let view = views.get(path);
-  if (!view) {
-    view = page(path).then((source) => {
-      const element = document.adoptNode(source.querySelector<HTMLElement>(".view")!);
+  let board = boards.get(path);
+  if (!board) {
+    board = page(path).then((source) => {
+      const element = document.adoptNode(source.querySelector<HTMLElement>(".place.here")!);
       localize(element);
-      element.hidden = true;
-      document.querySelector("main")!.append(element);
+      element.classList.remove("here");
       return element;
     });
-    view.catch(() => views.delete(path));
-    views.set(path, view);
+    board.catch(() => boards.delete(path));
+    boards.set(path, board);
   }
-  return view;
+  return board;
 }
-
-export const keep = (path: string, view: HTMLElement) => views.set(path, Promise.resolve(view));

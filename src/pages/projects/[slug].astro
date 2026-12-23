@@ -1,10 +1,12 @@
 ---
 import { getCollection, getEntry, render } from "astro:content";
 import { getBlogPostHref, getBlogPostHrefForLocale, groupBlogPostTranslations } from "../../blog";
+import Station from "../../components/Station.astro";
 import T from "../../components/T.astro";
-import View from "../../components/View.astro";
+import { placeAt, spotIn } from "../../data/places";
 import projectsData from "../../data/projects.json";
-import { getProjectSlug, projectImagePath, projectShotPath, type Project } from "../../utils";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getProjectSlug, projectImagePath, projectShotPath, sortNewestProjects, type Project } from "../../utils";
 
 export const getStaticPaths = () =>
   (projectsData.projects as Project[]).map((project) => ({ params: { slug: getProjectSlug(project) }, props: { project } }));
@@ -27,6 +29,9 @@ const actions = [
   { label: { en: "Demo", fi: "Demo" }, href: project.demo, external: true, className: "button" },
 ];
 const slug = getProjectSlug(project);
+const parent = "/projects/";
+const path = `${parent}${slug}/`;
+const index = sortNewestProjects(projectsData.projects as Project[]).findIndex((item) => item.title === project.title);
 const writeups = (
   await Promise.all(
     (["en", "fi"] as const).map(async (language) => {
@@ -47,47 +52,49 @@ const schema = {
 };
 ---
 
-<View
-  title={project.title}
-  description={project.description}
-  image={image}
-  schema={schema}
-  back={{ href: "/projects/", label: { en: "Back to projects", fi: "Takaisin projekteihin" } }}
->
-  <header class="project-top">
-    <!-- The small picture is already on the cartridge, so there is something to show right away. -->
-    <img class="project-shot" data-morph src={projectShotPath(project, 1400)} alt={`${project.title} preview`} style={`background-image:url("${projectShotPath(project, 640)}")`} />
-    <div class="rise">
-      <p class="meta">{project.year}</p>
-      <h1>{project.title}</h1>
-      <p class="view-lede"><T text={{ en: project.description, fi: project.descriptionFi ?? project.description }} /></p>
-      <div class="hero-actions">
-        {actions.filter((action) => action.href).map((action) => (
-          <a
-            class={action.className}
-            href={action.href}
-            data-language-href-en={action.hrefs?.en}
-            data-language-href-fi={action.hrefs?.fi}
-            target={action.external ? "_blank" : undefined}
-            rel={action.external ? "noreferrer" : undefined}
-          ><T text={action.label} /></a>
-        ))}
+<BaseLayout title={project.title} description={project.description} image={image} schema={schema} intro={false}>
+  <main>
+    <Station
+      path={path}
+      tone="projects"
+      spot={spotIn(parent, index)}
+      parent={parent}
+      headings={[{ path: parent, name: placeAt(parent).name }, { path, name: { en: project.title, fi: project.title } }]}
+    >
+      <div class="monitor" data-solid>
+        <!-- The small picture may already be there, so there is something to show right away. -->
+        <span class="screen"><img src={projectShotPath(project, 1400)} alt={`${project.title} preview`} style={`background-image:url("${projectShotPath(project, 640)}")`} /></span>
       </div>
-    </div>
-  </header>
+      <header class="project-top" data-solid>
+        <p class="meta">{project.year}</p>
+        <p class="lede"><T text={{ en: project.description, fi: project.descriptionFi ?? project.description }} /></p>
+        <div class="hero-actions">
+          {actions.filter((action) => action.href).map((action) => (
+            <a
+              data-item
+              class={action.className}
+              href={action.href}
+              data-language-href-en={action.hrefs?.en}
+              data-language-href-fi={action.hrefs?.fi}
+              target={action.external ? "_blank" : undefined}
+              rel={action.external ? "noreferrer" : undefined}
+            ><T text={action.label} /></a>
+          ))}
+        </div>
+      </header>
 
-  {writeups.length > 0 && (
-    <section class="rise split">
-      <h2><T text={{ en: "About the project", fi: "Projektista" }} /></h2>
-      <div>{writeups.map(({ language, Content }) => <div class="post-body" data-language-block={language}><Content /></div>)}</div>
-    </section>
-  )}
+      {writeups.length > 0 && (
+        <section class="post-column" data-solid>
+          <h2><T text={{ en: "About the project", fi: "Projektista" }} /></h2>
+          {writeups.map(({ language, Content }) => <div class="post-body" data-language-block={language}><Content /></div>)}
+        </section>
+      )}
 
-  <section class="rise split">
-    <h2><T text={{ en: "What it does", fi: "Mitä se tekee" }} /></h2>
-    <div>
-      <ul class="feature-list" data-language-block="en">{project.features.map((feature) => <li>{feature}</li>)}</ul>
-      <ul class="feature-list" data-language-block="fi">{(project.featuresFi ?? project.features).map((feature) => <li>{feature}</li>)}</ul>
-    </div>
-  </section>
-</View>
+      <section class="post-column" data-solid>
+        <h2><T text={{ en: "What it does", fi: "Mitä se tekee" }} /></h2>
+        <ul class="feature-list" data-language-block="en">{project.features.map((feature) => <li>{feature}</li>)}</ul>
+        <ul class="feature-list" data-language-block="fi">{(project.featuresFi ?? project.features).map((feature) => <li>{feature}</li>)}</ul>
+      </section>
+    </Station>
+  </main>
+</BaseLayout>

@@ -1,0 +1,9 @@
+---
+// A component with a logo on it.
+interface Props {
+  logo: string;
+}
+const { logo } = Astro.props;
+---
+
+<span class="chip mark" aria-hidden="true"><i style={`--logo:url("${logo}")`}></i></span>

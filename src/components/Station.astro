@@ -1,0 +1,57 @@
+---
+// One board of the site: its name among the headings that lead on from it, and what is on it.
+import T from "./T.astro";
+import type { Spot } from "../data/places";
+
+type Localized = { en: string; fi: string };
+interface Props {
+  path: string;
+  /** Its colors. See the tones in board.css. */
+  tone: string;
+  spot: Spot;
+  /** Where the page is opened from, for one that isn't a place of its own. */
+  parent?: string;
+  /** The board itself is among these. */
+  headings: { path: string; name: Localized }[];
+  level?: "h1" | "h2";
+  here?: boolean;
+  /** The title of the page, when it is more than its name. */
+  title?: Localized;
+  lang?: string;
+  hrefs?: Partial<Localized>;
+}
+
+const { path, tone, spot, parent, headings, level: Title = "h1", here = true, lang, hrefs } = Astro.props;
+const { title = headings.find((heading) => heading.path === path)!.name } = Astro.props;
+---
+
+<section
+  class:list={["place", { here, detail: parent }]}
+  data-place={path}
+  data-tone={tone}
+  data-spot={spot.join()}
+  data-parent={parent}
+  data-title-en={title.en}
+  data-title-fi={title.fi}
+  data-lang={lang}
+  data-href-en={hrefs?.en}
+  data-href-fi={hrefs?.fi}
+  inert={!here}
+  tabindex="-1"
+>
+  <div class="content">
+    <nav class="menu-side" aria-label="Päänavigaatio" data-language-aria-en="Primary navigation" data-language-aria-fi="Päänavigaatio">
+      <ul class="menu">
+        {headings.map((heading) => (
+          <li>
+            {heading.path === path
+              ? <Title class="title"><T text={heading.name} /></Title>
+              : <a data-item href={heading.path}><T text={heading.name} /></a>}
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <div class="pane"><slot /></div>
+    <slot name="edge" />
+  </div>
+</section>

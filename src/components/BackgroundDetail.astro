@@ -1,7 +1,7 @@
 ---
 import { render } from "astro:content";
-import T from "./T.astro";
-import View from "./View.astro";
+import Chip from "./Chip.astro";
+import Station from "./Station.astro";
 import {
   backgroundLocales,
   getPreferredBackgroundEntry,
@@ -10,6 +10,10 @@ import {
   type BackgroundLocale,
   type BackgroundTranslations,
 } from "../background";
+import { education, experience } from "../data/profile";
+import { placeAt, spotIn } from "../data/places";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getBackgroundDetailHref, getBackgroundSlug } from "../utils";
 
 interface Props {
   kind: BackgroundKind;
@@ -45,14 +49,14 @@ const renderedEntries = (
 
 const backgroundCopy = {
   en: {
-    officialSite: "Official site",
+    officialSite: "official site",
     workTitle: "Role",
     educationTitle: "Degree",
     periodTitle: "Period",
     detailsTitle: "Highlights",
   },
   fi: {
-    officialSite: "Virallinen sivusto",
+    officialSite: "virallinen sivusto",
     workTitle: "Rooli",
     educationTitle: "Tutkinto",
     periodTitle: "Aika",
@@ -60,10 +64,13 @@ const backgroundCopy = {
   },
 };
 
-const back = {
-  work: { en: "Back to work history", fi: "Takaisin työuraan" },
-  education: { en: "Back to studies", fi: "Takaisin opintoihin" },
-}[kind];
+const parent = `/${kind}/`;
+const others = kind === "work" ? experience : education;
+const index = others.findIndex((item) => item.organization === entry.data.organization);
+const headings = [
+  { path: parent, name: placeAt(parent).name },
+  ...others.map((item) => ({ path: getBackgroundDetailHref(kind, item), name: { en: item.organization, fi: item.organization } })),
+];
 
 const schema = {
   "@type": kind === "education" ? "CollegeOrUniversity" : "Organization",
@@ -73,49 +80,54 @@ const schema = {
 };
 ---
 
-<View title={entry.data.organization} description={entry.data.summary} image={entry.data.logo} schema={schema} back={{ href: `/${kind}/`, label: back }}>
-  <header class="view-top background-top">
-    <div>
-      <h1 data-morph>{entry.data.organization}</h1>
-      <div class="rise">
-        {renderedEntries.map(({ locale, entry: localizedEntry }) => (
-          <p class="view-lede" data-language-block={locale}>{localizedEntry.data.summary}</p>
-        ))}
-        <div class="hero-actions">
-          <a class="button" href={entry.data.url} target="_blank" rel="noreferrer">
-            <T text={{ en: backgroundCopy.en.officialSite, fi: backgroundCopy.fi.officialSite }} />
-          </a>
+<BaseLayout title={entry.data.organization} description={entry.data.summary} image={entry.data.logo} schema={schema} intro={false}>
+  <main>
+    <Station path={headings[index + 1].path} tone={getBackgroundSlug(entry.data)} spot={spotIn(parent, index)} parent={parent} headings={headings}>
+      <header class="detail-top" data-solid>
+        <a
+          class="maker"
+          data-item
+          href={entry.data.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${entry.data.organization}, ${backgroundCopy.fi.officialSite}`}
+          data-language-aria-en={`${entry.data.organization}, ${backgroundCopy.en.officialSite}`}
+          data-language-aria-fi={`${entry.data.organization}, ${backgroundCopy.fi.officialSite}`}
+        ><Chip logo={entry.data.logo} /></a>
+        <div>
+          {renderedEntries.map(({ locale, entry: localizedEntry }) => (
+            <p class="lede" data-language-block={locale}>{localizedEntry.data.summary}</p>
+          ))}
         </div>
-      </div>
-    </div>
-    <img class="background-logo rise" src={entry.data.logo} alt="" />
-  </header>
+      </header>
 
-  {renderedEntries.map(({ locale, entry: localizedEntry, Content }) => (
-    <section class="post-column rise" data-language-block={locale}>
-      <dl class="background-summary-list">
-        <div>
-          <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
-          <dd>{localizedEntry.data.role}</dd>
-        </div>
-        <div>
-          <dt>{backgroundCopy[locale].periodTitle}</dt>
-          <dd>{localizedEntry.data.period}</dd>
-        </div>
-      </dl>
-      {localizedEntry.data.details.length > 0 && (
-        <>
-          <h2>{backgroundCopy[locale].detailsTitle}</h2>
-          <ul class="feature-list">
-            {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
-          </ul>
-        </>
-      )}
-      {hasWriteup(localizedEntry) && (
-        <div class="post-body">
-          <Content />
-        </div>
-      )}
-    </section>
-  ))}
-</View>
+      {renderedEntries.map(({ locale, entry: localizedEntry, Content }) => (
+        <section class="post-column" data-solid data-language-block={locale}>
+          <dl class="background-summary-list">
+            <div>
+              <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
+              <dd>{localizedEntry.data.role}</dd>
+            </div>
+            <div>
+              <dt>{backgroundCopy[locale].periodTitle}</dt>
+              <dd>{localizedEntry.data.period}</dd>
+            </div>
+          </dl>
+          {localizedEntry.data.details.length > 0 && (
+            <>
+              <h2>{backgroundCopy[locale].detailsTitle}</h2>
+              <ul class="feature-list">
+                {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
+              </ul>
+            </>
+          )}
+          {hasWriteup(localizedEntry) && (
+            <div class="post-body">
+              <Content />
+            </div>
+          )}
+        </section>
+      ))}
+    </Station>
+  </main>
+</BaseLayout>

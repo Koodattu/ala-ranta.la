@@ -20,8 +20,8 @@ interface Props {
   alternates?: { lang: string; href: string }[];
   xDefaultHref?: string;
   languageHrefs?: Partial<Record<Locale, string>>;
-  /** Set for pages that open on top of the board. */
-  view?: boolean;
+  /** Unset for pages that show themselves before the board is there. */
+  intro?: boolean;
   /** Unset for pages that have no place on the board. */
   board?: boolean;
 }
@@ -37,7 +37,7 @@ const {
   alternates = [],
   xDefaultHref,
   languageHrefs,
-  view = false,
+  intro = true,
   board = true,
 } = Astro.props;
 
@@ -77,7 +77,7 @@ const jsonLd = {
 ---
 
 <!doctype html>
-<html lang={initialLanguage} data-page-language={lang} class:list={{ "view-open": view }}>
+<html lang={initialLanguage} data-page-language={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -94,7 +94,7 @@ const jsonLd = {
     <link rel="alternate" type="application/rss+xml" title={`${profile.siteName} RSS`} href="/rss.xml" />
     <meta name="theme-color" content="#050e20" />
     {board && <script is:inline>document.documentElement.classList.add("board");</script>}
-    {board && !view && (
+    {board && intro && (
       <script is:inline>
         // The intro plays on arrivals and reloads. The page stays blank until it starts.
         const visit = performance.getEntriesByType("navigation")[0]?.type;

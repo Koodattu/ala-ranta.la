@@ -277,31 +277,6 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
   margin-top: 24px;
 }
 
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--text);
-}
-
-.back-link svg {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
 /* Home hero */
 
 .hero {
@@ -612,10 +587,6 @@ html:not([data-preferred-language="en"]) .language-switcher a[data-language-choi
 
   .photo-stack:has(.photo-card-right:hover) .photo-card-center {
     transform: translateX(-64%) rotate(1deg);
-  }
-
-  .back-link:hover svg {
-    transform: translateX(-3px);
   }
 }
 

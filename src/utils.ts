@@ -45,7 +45,7 @@ export const assetPath = (path: string) => encodeURI(path).replaceAll("'", "%27"
 export const projectImagePath = (project: Project) =>
   assetPath(project.image ?? `/images/${project.title.toLowerCase().replaceAll(" ", "-")}.webp`);
 
-/** Widths the screenshots are resized to: on a cartridge and on the project page. */
+/** Widths the screenshots are resized to: on the Projects board and on the project page. */
 export const shotWidths = [640, 1400] as const;
 
 // The dev server wants the site's trailing slash here too; a build writes plain files.

@@ -2,17 +2,15 @@
 // The whole site as one circuit board. Without the script only the place at
 // the page's own address shows, as a normal page.
 import { getCollection } from "astro:content";
-import Cartridge from "./Cartridge.astro";
-import Edge from "./Edge.astro";
-import Menu from "./Menu.astro";
+import Chip from "./Chip.astro";
+import Station from "./Station.astro";
 import T from "./T.astro";
-import TechTag from "./TechTag.astro";
 import { getBlogPostHrefForLocale, getPreferredBlogPost, groupBlogPostTranslations } from "../blog";
 import { homeCopy as copy, localizedEducation, localizedExperience } from "../data/home";
 import { places, placeAt } from "../data/places";
 import { education, experience, profile } from "../data/profile";
 import projectsData from "../data/projects.json";
-import { formatDateForLocale, getBackgroundDetailHref, sortNewestProjects, type Project } from "../utils";
+import { formatDateForLocale, getBackgroundDetailHref, getBackgroundSlug, getProjectSlug, projectShotPath, sortNewestProjects, type Project } from "../utils";
 
 interface Props {
   at: string;
@@ -21,9 +19,8 @@ interface Props {
 const { at } = Astro.props;
 
 const projects = projectsData.projects as Project[];
-const featured = ["Niilo22.dev", "WoW Guild Progress Tracker", "AI Workshop Playground"].map((title) => projects.find((project) => project.title === title)!);
-const others = sortNewestProjects(projects.filter((project) => !featured.includes(project)));
-const shells = ["#1d4a80", "#125a68", "#40398a", "#5c2f66", "#2c3c52", "#1f5a48", "#7a4322"];
+const first = "Niilo22.dev";
+const parts = sortNewestProjects(projects).map((project) => ({ project, href: `/projects/${getProjectSlug(project)}/`, live: project.title === first }));
 
 const histories = [
   { path: "/work/", kind: "work" as const, items: localizedExperience },
@@ -51,24 +48,34 @@ const logos = [
   },
 ];
 
-const place = (path: string) => {
-  const { title } = placeAt(path);
-  return {
-    class: `place${path === at ? " here" : ""}${path === "/" ? " home" : ""}`,
-    "data-place": path,
-    "data-title-en": title.en,
-    "data-title-fi": title.fi,
-    inert: path !== at,
-  };
+const social = (label: string) => profile.socials.find((item) => item.label === label)!.href;
+const ways = [
+  { label: "Email", detail: profile.email, href: social("Email") },
+  { label: "LinkedIn", detail: "juha-ala-rantala", href: social("LinkedIn"), external: true },
+  { label: "GitHub", detail: "Koodattu", href: social("GitHub"), external: true },
+  { label: "CV", detail: "PDF", href: profile.cv.fi, hrefs: profile.cv },
+];
+
+const station = (path: string) => {
+  const { spot, title } = placeAt(path);
+  return { path, spot, title, tone: path.slice(1, -1), headings: places, here: path === at, level: path === at ? ("h1" as const) : ("h2" as const) };
 };
-const level = (path: string) => (path === at ? "h1" : "h2");
-const HomeTitle = level("/");
+const home = placeAt("/");
+const HomeTitle = at === "/" ? "h1" : "h2";
 ---
 
 <div class="stage">
-  {places.map(() => <div class="field" aria-hidden="true"></div>)}
-  <canvas class="circuit" aria-hidden="true"></canvas>
-  <section {...place("/")}>
+  <div class="under" aria-hidden="true"><canvas class="circuit"></canvas></div>
+  <section
+    class:list={["place", "home", { here: at === "/" }]}
+    data-place="/"
+    data-tone="home"
+    data-spot="0,0"
+    data-title-en={home.title.en}
+    data-title-fi={home.title.fi}
+    inert={at !== "/"}
+    tabindex="-1"
+  >
     <div class="hero section-shell">
       <div class="hero-copy">
         <HomeTitle class="title" id="intro-title">{profile.name}</HomeTitle>
@@ -92,131 +99,134 @@ const HomeTitle = level("/");
     </div>
   </section>
 
-  <section {...place("/projects/")}>
-    <div class="scroll" tabindex="-1"><div class="content">
-      <Menu at="/projects/" title={level("/projects/")} />
-      <div class="pane">
-        <ul class="bays">{featured.map((project, n) => <Cartridge project={project} shell={shells[n]} />)}</ul>
-        <p class="shelf-intro"><T text={copy.projects.intro} /></p>
-        <ul class="bays shelf">{others.map((project, n) => <Cartridge project={project} shell={shells[(n + 3) % shells.length]} small />)}</ul>
-      </div>
-    </div></div>
-  </section>
+  <Station {...station("/projects/")}>
+    <!-- Every project is a chip that is wired to the display. -->
+    <div class="monitor" aria-hidden="true" data-solid>
+      {parts.map(({ project, href, live }) => (
+        <a class:list={["shot", { live }]} href={href} tabindex="-1">
+          <span class="screen"><img src={projectShotPath(project, 640)} alt="" loading="lazy" /></span>
+          <span class="readout">
+            <span class="meta">{project.year}</span>
+            <b>{project.title}</b>
+            <T text={{ en: project.description, fi: project.descriptionFi ?? project.description }} />
+          </span>
+        </a>
+      ))}
+      <span class="connector" data-dock data-solid></span>
+    </div>
+    <ul class="chips">
+      {parts.map(({ project, href }) => (
+        <li><a class="chip" data-item data-solid href={href}><b>{project.title}</b><span>{project.year}</span></a></li>
+      ))}
+    </ul>
+  </Station>
 
   {histories.map(({ path, kind, items }) => (
-    <section {...place(path)}>
-      <div class="scroll" tabindex="-1"><div class="content">
-        <Menu at={path} title={level(path)} />
-        <div class="pane">
-          <ul class="rows">
-            {items.en.map((en, n) => (
-              <li>
-                <a data-item href={getBackgroundDetailHref(kind, en)}>
-                  <h3 data-morph>{en.organization}</h3>
-                  <span class="what">
-                    <b><T text={{ en: en.role, fi: items.fi[n].role }} /></b>
-                    <T text={{ en: en.summary, fi: items.fi[n].summary }} />
-                    <span class="tag-list">{en.tags.map((tag) => <TechTag tag={tag} />)}</span>
-                  </span>
-                  <span class="when"><T text={{ en: en.period, fi: items.fi[n].period }} /></span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div></div>
-    </section>
+    <Station {...station(path)}>
+      <ul class="modules">
+        {items.en.map((en, n) => (
+          <li>
+            <a class="module" data-item data-solid data-tone={getBackgroundSlug(en)} href={getBackgroundDetailHref(kind, en)}>
+              <Chip logo={en.logo} />
+              <span class="what">
+                <h3 data-label><span>{en.organization}</span></h3>
+                <b><T text={{ en: en.role, fi: items.fi[n].role }} /></b>
+                <span class="when"><T text={{ en: en.period, fi: items.fi[n].period }} /></span>
+                <span><T text={{ en: en.summary, fi: items.fi[n].summary }} /></span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Station>
   ))}
 
-  <section {...place("/about/")}>
-    <div class="scroll" tabindex="-1"><div class="content">
-      <Menu at="/about/" title={level("/about/")} />
-      <div class="pane">
-        <div class="about-top">
-          <div>{copy.hero.lede.map((paragraph) => <p><T text={paragraph} /></p>)}</div>
-          <dl class="proof">
-            {logos.map(({ label, items }) => (
-              <div>
-                <dt><T text={label} /></dt>
-                {items.map(({ kind, item }) => (
-                  <dd><a href={getBackgroundDetailHref(kind, item)} aria-label={item.organization}><img src={item.logo} alt="" /></a></dd>
-                ))}
-              </div>
+  <Station {...station("/about/")}>
+    <div class="about-top">
+      <div data-solid>{copy.hero.lede.map((paragraph) => <p><T text={paragraph} /></p>)}</div>
+      <dl class="proof" data-solid>
+        {logos.map(({ label, items }) => (
+          <div>
+            <dt><T text={label} /></dt>
+            {items.map(({ kind, item }) => (
+              <dd><a data-item href={getBackgroundDetailHref(kind, item)} aria-label={item.organization}><img src={item.logo} alt="" /></a></dd>
             ))}
-          </dl>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <h3 class="part" data-solid><T text={copy.focus.title} /></h3>
+    <div class="focus-grid">
+      {copy.focus.items.map((item) => {
+        const Card = item.href ? "a" : "div";
+        return (
+          <Card class="focus-card" data-solid data-item={item.href && ""} href={item.href}>
+            <h4 data-label><T text={item.title} /></h4>
+            <p><T text={item.text} /></p>
+          </Card>
+        );
+      })}
+    </div>
+    <h3 class="part" data-solid><T text={copy.thread.title} /></h3>
+    <ol class="career-thread" data-solid>
+      {copy.thread.steps.map((step) => (
+        <li class="career-step">
+          <p class="meta"><T text={step.year} /></p>
+          <h4><T text={step.title} /></h4>
+          <p><T text={step.text} /></p>
+        </li>
+      ))}
+    </ol>
+    <h3 class="part" data-solid><T text={copy.approach.title} /></h3>
+    <dl class="approach-list" data-solid>
+      {copy.approach.items.map((item) => (
+        <div>
+          <dt><T text={item.title} /></dt>
+          <dd><T text={item.text} /></dd>
         </div>
-        <h3 class="part"><T text={copy.focus.title} /></h3>
-        <div class="focus-grid">
-          {copy.focus.items.map((item) => {
-            const Card = item.href ? "a" : "div";
-            return (
-              <Card class="focus-card" href={item.href} data-item={item.href && ""}>
-                <h4><T text={item.title} /></h4>
-                <p><T text={item.text} /></p>
-              </Card>
-            );
-          })}
-        </div>
-        <h3 class="part"><T text={copy.thread.title} /></h3>
-        <ol class="career-thread">
-          {copy.thread.steps.map((step) => (
-            <li class="career-step">
-              <p class="meta"><T text={step.year} /></p>
-              <h4><T text={step.title} /></h4>
-              <p><T text={step.text} /></p>
-            </li>
-          ))}
-        </ol>
-        <h3 class="part"><T text={copy.approach.title} /></h3>
-        <dl class="approach-list">
-          {copy.approach.items.map((item) => (
-            <div>
-              <dt><T text={item.title} /></dt>
-              <dd><T text={item.text} /></dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </div></div>
-  </section>
+      ))}
+    </dl>
+  </Station>
 
-  <section {...place("/blog/")}>
-    <div class="scroll" tabindex="-1"><div class="content">
-      <Menu at="/blog/" title={level("/blog/")} />
-      <div class="pane">
-        <p class="blog-intro"><T text={posts.length > 0 ? copy.writing.intro : copy.writing.empty} /></p>
-        <ul class="rows posts">
-          {posts.map((post) => (
-            <li>
-              <a data-item href={post.href.fi} data-language-href-en={post.href.en} data-language-href-fi={post.href.fi}>
-                <span class="when"><T text={post.date} /></span>
-                <span class="what">
-                  <h3 data-morph><T text={post.title} /></h3>
-                  <T text={post.description} />
-                  {(["en", "fi"] as const).map((language) => (
-                    <span class="tag-list" data-language-block={language}>{post.tags[language].map((tag) => <TechTag tag={tag} />)}</span>
-                  ))}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div></div>
-  </section>
+  <Station {...station("/blog/")}>
+    <p class="blog-intro" data-solid><T text={posts.length > 0 ? copy.writing.intro : copy.writing.empty} /></p>
+    <ul class="modules posts">
+      {posts.map((post) => (
+        <li>
+          <a class="module" data-item data-solid href={post.href.fi} data-language-href-en={post.href.en} data-language-href-fi={post.href.fi}>
+            <span class="what">
+              <span class="when"><T text={post.date} /></span>
+              <h3 data-label><T text={post.title} /></h3>
+              <span><T text={post.description} /></span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </Station>
 
-  <section {...place("/contact/")}>
-    <div class="scroll" tabindex="-1"><div class="content">
-      <Menu at="/contact/" title={level("/contact/")} />
-      <div class="pane contact">
-        <p><T text={copy.contact.text} /></p>
-        <a class="address" href={`mailto:${profile.email}`}>{profile.email}</a>
-        <p class="meta">
-          <T text={{ en: "Source code for this site is on", fi: "Sivuston lähdekoodi on" }} />
-          <a href={profile.repo} target="_blank" rel="noreferrer"><T text={{ en: "GitHub", fi: "GitHubissa" }} /></a>
-        </p>
-      </div>
-      <Edge />
-    </div></div>
-  </section>
+  <Station {...station("/contact/")}>
+    <p class="contact-intro" data-solid><T text={copy.contact.text} /></p>
+    <!-- The board ends here, in gold contacts that something else can be plugged into. -->
+    <ul class="ways">
+      {ways.map(({ label, detail, href, hrefs, external }) => (
+        <li>
+          <a
+            data-item
+            data-way
+            href={href}
+            data-language-href-en={hrefs?.en}
+            data-language-href-fi={hrefs?.fi}
+            target={external ? "_blank" : undefined}
+            rel={external ? "noreferrer" : undefined}
+          ><span data-label><b>{label}</b><span>{detail}</span></span><i class="fingers" aria-hidden="true"></i></a>
+        </li>
+      ))}
+    </ul>
+    <p class="meta source" data-solid>
+      <T text={{ en: "Source code for this site is on", fi: "Sivuston lähdekoodi on" }} />
+      <a href={profile.repo} target="_blank" rel="noreferrer"><T text={{ en: "GitHub", fi: "GitHubissa" }} /></a>
+    </p>
+    <div class="brink" slot="edge" aria-hidden="true"></div>
+  </Station>
 </div>

@@ -1,7 +1,7 @@
 ---
 import { getCollection, render, type CollectionEntry } from "astro:content";
+import Station from "../../components/Station.astro";
 import TechTag from "../../components/TechTag.astro";
-import View from "../../components/View.astro";
 import {
   blogLocales,
   getBlogPostHref,
@@ -11,6 +11,8 @@ import {
   groupBlogPostTranslations,
   type BlogLocale,
 } from "../../blog";
+import { placeAt, spotIn } from "../../data/places";
+import BaseLayout from "../../layouts/BaseLayout.astro";
 import { formatDateForLocale } from "../../utils";
 
 export async function getStaticPaths() {
@@ -62,34 +64,41 @@ const schema = {
   url: new URL(Astro.url.pathname, Astro.site).toString(),
   keywords: post.data.tags,
 };
+const parent = "/blog/";
+const path = getBlogPostHref(post);
+const index = Math.max(0, groupBlogPostTranslations(allPosts).findIndex((group) => group[locale]?.id === post.id));
+const name = { en: post.data.title, fi: post.data.title };
 ---
 
-<View
+<BaseLayout
   title={post.data.title}
   description={post.data.description}
   image={image}
   type="article"
   schema={schema}
+  intro={false}
   lang={locale}
   alternates={alternates}
   xDefaultHref={languageHrefs.en}
   languageHrefs={languageHrefs}
-  back={{ href: "/blog/", label: { en: "Back to blog", fi: "Takaisin blogiin" } }}
 >
-  <header class="view-top">
-    <h1 data-morph>{post.data.title}</h1>
-    <div class="rise">
-      <p class="view-lede">{post.data.description}</p>
-      <p class="meta">
-        <span>{postCopy.published} {formatDateForLocale(post.data.pubDate, locale)}</span>
-        {updatedDate && <span>{postCopy.updated} {formatDateForLocale(updatedDate, locale)}</span>}
-      </p>
-      <div class="tag-list">
-        {post.data.tags.map((tag) => <TechTag tag={tag} />)}
+  <main>
+    <Station {path} tone="blog" spot={spotIn(parent, index)} {parent} headings={[{ path: parent, name: placeAt(parent).name }, { path, name }]} lang={locale} hrefs={languageHrefs}>
+      <header class="detail-top" data-solid>
+        <div>
+          <p class="lede">{post.data.description}</p>
+          <p class="meta">
+            <span>{postCopy.published} {formatDateForLocale(post.data.pubDate, locale)}</span>
+            {updatedDate && <span>{postCopy.updated} {formatDateForLocale(updatedDate, locale)}</span>}
+          </p>
+          <div class="tag-list">
+            {post.data.tags.map((tag) => <TechTag tag={tag} />)}
+          </div>
+        </div>
+      </header>
+      <div class="post-body post-column" data-solid>
+        <Content />
       </div>
-    </div>
-  </header>
-  <div class="post-body post-column rise">
-    <Content />
-  </div>
-</View>
+    </Station>
+  </main>
+</BaseLayout>
