@@ -3,7 +3,10 @@
 
 :root {
   --bar: 69px;
-  --street: clamp(170px, 34vmin, 340px);
+  /* The headings on the left and what belongs to the open one on the right. */
+  --left: max(20px, (100vw - var(--content)) / 2);
+  --right: max(20px, (100vw - var(--content)) / 2 - 80px);
+  --menu: clamp(290px, 26vw, 400px);
 }
 
 .place:not(.here) {
@@ -29,21 +32,6 @@
   background: none;
 }
 
-/* Keeps the menu readable while the board passes under it. */
-.board .site-header::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 -18px;
-  z-index: -1;
-  background: linear-gradient(var(--bg) 62%, transparent);
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-
-.flying .site-header::before {
-  opacity: 1;
-}
-
 .board .stage {
   position: fixed;
   inset: 0;
@@ -52,213 +40,94 @@
   text-shadow: 0 0 3px var(--bg), 0 0 7px var(--bg);
 }
 
-.board .world {
-  position: absolute;
-  inset: 0;
-  transform: translate(calc(var(--x) * -1 * (100% + var(--street))), calc(var(--y) * -1 * (100% + var(--street))));
-  transform-origin: 0 0;
-  will-change: transform;
-}
-
+/* All places lie on the screen, ready drawn but too faint to see, so that the
+   camera never has to wait for one. */
 .board .place {
   position: absolute;
-  top: calc(var(--y) * (100% + var(--street)));
-  left: calc(var(--x) * (100% + var(--street)));
-  display: block;
-  width: 100%;
-  height: 100%;
-  outline: none;
-}
-
-/* What is in a place goes dark when the current leaves it. Browsers forget how to
-   draw what is fully transparent, and coming back to it would stall the camera. */
-.board .place:not(.here) :is(.hero-copy, .photo-stack, .scroll, .contact, .edge) {
-  opacity: 0.001;
-  transition: opacity 160ms ease;
-}
-
-.board .place:not(.here) .photo-stack {
-  opacity: 0.55;
-}
-
-/* All of it gets drawn while the camera rehearses. */
-.board.rehearsing .place.place :is(.hero-copy, .photo-stack, .scroll, .contact, .edge) {
-  opacity: 1;
-  transition: none;
-}
-
-/* While the camera rehearses out of sight, the picture of the screen stays and
-   what is really there goes on top of it, too faint to see. */
-.rehearsing::view-transition-group(root),
-.rehearsing::view-transition-old(root),
-.rehearsing::view-transition-new(root) {
-  animation: hold 5s;
-  mix-blend-mode: normal;
-}
-
-.rehearsing::view-transition-new(root) {
-  opacity: 0.004;
-}
-
-.rehearsing::view-transition {
-  pointer-events: none;
-}
-
-@keyframes hold {
-  to {
-    visibility: visible;
-  }
-}
-
-.comet,
-.surge {
-  position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  display: block;
+  opacity: 0.001;
+  outline: none;
   pointer-events: none;
+  transform-origin: 0 0;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
-/* Right above the traces and under everything that stands on the board. */
-.surge {
-  inset: 0 auto auto 0;
-  z-index: -1;
-  width: calc(100% + 2 * var(--street));
-  height: calc(100% + 2 * var(--street));
+.board .place.warm {
+  visibility: visible;
+}
+
+.board .place:is(.here, .near) {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+}
+
+.board .place.here {
+  pointer-events: auto;
+}
+
+.board .pane {
+  transition: opacity 260ms ease;
+  will-change: opacity;
+}
+
+.near:not(.here) .pane {
+  opacity: 0.001;
+}
+
+/* On the first visit things come on as the light gets to them. */
+.board .unseen :is(.bays > li, .shelf-intro, .rows > li, .blog-intro, .about-top > *, .part, .focus-grid > *, .career-thread, .approach-list > *, .contact > *, .edge) {
+  opacity: 0.001;
+  will-change: opacity;
 }
 
 /* Traces */
 
-.wires,
-.spurs,
-.circuit-traces {
+.circuit,
+.field {
   position: absolute;
+  pointer-events: none;
+}
+
+.circuit {
   inset: 0;
   z-index: -1;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  fill: none;
-  stroke-linejoin: round;
-  pointer-events: none;
 }
 
-.stub {
-  stroke: #378bc3;
-  stroke-opacity: 0.16;
+/* A dim blue field under the traces that come together. */
+.field {
+  top: 0;
+  left: 0;
+  z-index: -2;
+  background: radial-gradient(ellipse closest-side, #0b427d, #092455 48%, transparent);
+  opacity: 0;
+  transform-origin: 0 0;
+  transition: opacity 320ms ease;
+  will-change: transform, opacity;
 }
 
-.net {
-  stroke: #2f92dc;
-  stroke-opacity: 0.44;
+.field.on {
+  opacity: 1;
 }
 
-/* Chips */
-
-.chip-body {
-  stroke: #2f6ea6;
-  fill: #0a1830;
-}
-
-.chip-die {
-  stroke: #1d4a77;
-  fill: #0d2342;
-  transition: fill 500ms ease, stroke 500ms ease;
-}
-
-.chip-mark {
-  fill: #2f6ea6;
-}
-
-.chip.on .chip-body {
-  stroke: #5fd3ff;
-}
-
-.chip.on .chip-die {
-  stroke: #7deeff;
-  fill: #1c7fc4;
-  filter: drop-shadow(0 0 14px #2fb8ff);
-  transition-duration: 0ms;
-}
-
-.rail {
-  stroke: #2f92dc;
-  stroke-opacity: 0.38;
-}
-
-.feed,
-.gold {
-  transition: stroke 140ms ease, stroke-opacity 140ms ease;
-}
-
-.feed {
-  stroke: #2f92dc;
-  stroke-opacity: 0.32;
-}
-
-.feed.on {
-  stroke: #7deeff;
-  stroke-opacity: 1;
-}
-
-.gold {
-  stroke: #d9a650;
-  stroke-opacity: 0.4;
-}
-
-.gold.on {
-  stroke: #ffd88a;
-  stroke-opacity: 1;
-}
-
-.wires .dot {
-  stroke: #378bc3;
-  fill: var(--bg);
-  transition: stroke 140ms ease, fill 140ms ease;
-}
-
-.wires .dot.on {
-  stroke: #7deeff;
-  fill: var(--accent);
-}
-
-.spur {
-  stroke: #2f92dc;
-  stroke-opacity: 0.45;
-}
-
-.lit {
-  stroke: #7deeff;
-  stroke-dasharray: 1 2;
-  stroke-dashoffset: 1;
-}
-
-.here .lit {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 340ms cubic-bezier(0.3, 0, 0.2, 1) var(--wait);
-}
-
-/* Home */
-
-.circuit-board,
-.circuit-lights {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-html:not(.board) .circuit-board {
+html:not(.board) :is(.circuit, .field) {
   display: none;
 }
 
-.circuit-lights {
-  z-index: -1;
+/* During the entrance only the portraits sit in front of the light. */
+.powering .place {
+  will-change: auto;
 }
 
-/* During the entrance only the portraits sit in front of the light. */
-.powering .circuit-board {
+.powering .place.here {
+  z-index: auto;
+}
+
+.powering .circuit {
   z-index: 1;
 }
 
@@ -277,6 +146,8 @@ html:not(.board) .circuit-board {
   }
 }
 
+/* Home */
+
 .home .hero {
   align-items: center;
 }
@@ -287,21 +158,6 @@ html:not(.board) .circuit-board {
   padding-block: var(--bar) 0;
 }
 
-/* A dim blue field under the traces, behind the portraits. */
-.home .hero::before {
-  content: "";
-  position: absolute;
-  grid-area: 1 / 2 / 2 / 3;
-  top: 50%;
-  left: 50%;
-  z-index: -2;
-  width: 215%;
-  aspect-ratio: 1.9;
-  background: radial-gradient(ellipse closest-side, #0b427d, #092455 48%, transparent);
-  translate: -50% -46%;
-  pointer-events: none;
-}
-
 .home .title {
   margin-bottom: 16px;
   font-size: clamp(2.6rem, 5vw, 4.25rem);
@@ -310,12 +166,16 @@ html:not(.board) .circuit-board {
   white-space: nowrap;
 }
 
+/* The headings, each on a trace. They can be pointed at all along it. */
+
 .menu {
-  display: grid;
-  justify-items: start;
-  margin: 24px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.home .menu {
+  margin-top: 24px;
 }
 
 .menu a {
@@ -327,12 +187,43 @@ html:not(.board) .circuit-board {
   line-height: 1.2;
   letter-spacing: -0.035em;
   text-decoration: none;
-  transition: color 140ms ease, translate 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: color 700ms ease;
 }
 
-.menu a:focus-visible {
+.menu a:is(:focus-visible, .on) {
   color: var(--accent);
-  translate: 8px 0;
+  transition-duration: 120ms;
+}
+
+/* The link is much wider than its word. */
+.menu a:focus-visible {
+  outline: none;
+}
+
+.menu a:focus-visible span {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.menu-side .menu a {
+  padding: 7px 0;
+  color: var(--muted);
+  font-size: clamp(1.15rem, 1.6vw, 1.4rem);
+  letter-spacing: -0.025em;
+}
+
+.menu-side .menu .title {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--text);
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.menu-side .menu a:is(:focus-visible, .on) {
+  color: var(--accent);
 }
 
 /* Places */
@@ -347,32 +238,36 @@ html:not(.board) .circuit-board {
   scrollbar-width: thin;
 }
 
+/* The headings stay while the rest scrolls. */
+.content,
+.view {
+  display: grid;
+  grid-template-columns: var(--menu) minmax(0, 1fr);
+  align-items: start;
+  padding: 0 var(--right) 0 var(--left);
+}
+
 .content {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
   min-height: 100%;
-  padding: clamp(28px, 7svh, 76px) max(20px, calc((100% - var(--content)) / 2)) 92px;
 }
 
-.place:not(.home) .title {
-  align-self: flex-start;
-  margin: 0;
-  font-size: clamp(2.5rem, 5.4vw, 4.5rem);
-  letter-spacing: -0.045em;
-  line-height: 1;
+.menu-side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  align-content: center;
+  height: calc(100svh - var(--bar));
 }
 
-.place .content > .title {
-  margin-bottom: clamp(24px, 5svh, 52px);
+.pane {
+  grid-area: 1 / 2;
+  align-self: center;
+  min-width: 0;
+  padding-block: clamp(32px, 8svh, 84px);
+  container-type: inline-size;
 }
 
-.content > :not(.title, .spurs) {
-  width: 100%;
-}
-
-.content .part {
+.pane .part {
   text-wrap: pretty;
   margin: clamp(48px, 9svh, 84px) 0 28px;
   font-size: clamp(1.6rem, 2.8vw, 2.2rem);
@@ -382,13 +277,13 @@ html:not(.board) .circuit-board {
 /* Projects */
 
 .bays {
-  --cart: clamp(220px, min(26vw, 43svh), 350px);
+  --cart: min(calc((100cqw - 48px) / 3), 43svh, 330px);
 
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 40px 24px;
-  margin: auto 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -400,7 +295,7 @@ html:not(.board) .circuit-board {
 }
 
 .bays.shelf {
-  --cart: 246px;
+  --cart: min(246px, calc((100cqw - 24px) / 2));
 
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--cart));
@@ -581,7 +476,7 @@ html:not(.board) .circuit-board {
 
 .rows li > a {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) 15.5rem;
+  grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1.9fr);
   gap: 6px 32px;
   align-items: baseline;
   padding: clamp(18px, 3.4svh, 32px) 0;
@@ -612,6 +507,10 @@ html:not(.board) .circuit-board {
   margin-bottom: 6px;
 }
 
+.rows:not(.posts) .what {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
 .what .tag-list {
   margin-top: 14px;
 }
@@ -622,7 +521,7 @@ html:not(.board) .circuit-board {
 }
 
 .rows.posts li > a {
-  grid-template-columns: 13.5rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .rows.posts h3 {
@@ -644,7 +543,7 @@ html:not(.board) .circuit-board {
 .about-top {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 32px 72px;
+  gap: 32px 56px;
   align-items: start;
 }
 
@@ -737,18 +636,9 @@ html:not(.board) .circuit-board {
 
 /* Contact */
 
-.contact {
-  padding: clamp(28px, 9svh, 100px) max(20px, calc((100% - var(--content)) / 2)) 60px;
-}
-
-.board .contact {
-  position: absolute;
-  inset: var(--bar) 0 auto;
-}
-
 .contact p {
   max-width: 34rem;
-  margin: 24px 0 18px;
+  margin: 0 0 18px;
   font-size: 1.12rem;
 }
 
@@ -766,25 +656,37 @@ html:not(.board) .circuit-board {
   text-decoration-thickness: 1px;
 }
 
-.board .place > .edge {
-  position: absolute;
-  inset: auto 0 0;
+.content:has(.edge) {
+  grid-template-rows: 1fr auto;
+}
+
+.content:has(.edge) .menu-side {
+  grid-area: 1 / 1 / 3 / 2;
+  pointer-events: none;
+}
+
+.content:has(.edge) .menu {
+  pointer-events: auto;
 }
 
 /* The edge of the board. Below it there is nothing: the dark shows how far it reaches. */
 
 .edge {
+  --deep: clamp(130px, 21svh, 200px);
+
   position: relative;
-  height: 218px;
+  grid-area: 2 / 1 / 3 / 3;
+  height: calc(var(--deep) + 24px);
+  margin: 0 calc(var(--right) * -1) 0 calc(var(--left) * -1);
+  padding: 0 var(--right) 0 calc(var(--left) + var(--menu));
   background: linear-gradient(transparent 58px, #2b6ca6 58px, #123a63 61px, #01030a 64px);
 }
 
 .edge-tab {
   display: flex;
   gap: 40px;
-  width: min(var(--content), calc(100% - 24px));
-  height: 190px;
-  margin: 0 auto;
+  height: var(--deep);
+  margin: 0;
   padding: 34px 34px 0;
   border-radius: 0 0 16px 16px;
   background: linear-gradient(var(--bg), #0a2140 60px, #0c2a50);
@@ -829,54 +731,26 @@ html:not(.board) .circuit-board {
   transition: filter 160ms ease, box-shadow 160ms ease;
 }
 
-.pin::before {
-  content: "";
-  position: absolute;
-  bottom: 100%;
-  left: calc(50% - 1.5px);
-  width: 3px;
-  height: 34px;
-  background: linear-gradient(transparent, #ffd88a);
-  opacity: 0.7;
-}
-
 .pin:active {
   filter: brightness(0.92);
 }
 
-.pin:focus-visible {
+.pin:is(:focus-visible, .on) {
   filter: brightness(1.12);
   box-shadow: inset 0 1px 0 #fff3cf, 0 0 34px #ffb45c90;
 }
 
 /* Pages that open on top of the board */
 
-.view-ground {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background: radial-gradient(ellipse 60% 70% at 32% 30%, #0b2f5e, transparent) var(--bg);
-  visibility: hidden;
-}
-
-.view-open .view-ground {
-  visibility: visible;
-}
-
 .view {
   position: relative;
   z-index: 11;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: calc(100vh - var(--bar));
   outline: none;
 }
 
 .board .view {
   position: fixed;
   inset: var(--bar) 0 0;
-  min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-color: #23476f transparent;
@@ -887,13 +761,25 @@ html:not(.board) .circuit-board {
   display: none;
 }
 
-.view > * {
-  flex: none;
+/* Next to the board, a page takes the place of what is on the right. */
+@media (min-width: 900px) {
+  .board .stage ~ .view:not([hidden]) {
+    left: calc(var(--left) + var(--menu));
+    display: block;
+    padding-left: 0;
+  }
+
+  .stage ~ .view .menu-side {
+    display: none;
+  }
+}
+
+.view-open .here .pane {
+  visibility: hidden;
 }
 
 .view-wrap {
-  width: min(var(--content), calc(100% - 40px));
-  margin-inline: auto;
+  min-width: 0;
   padding: 18px 0 90px;
 }
 
@@ -942,8 +828,8 @@ html:not(.board) .circuit-board {
 
 .project-top {
   display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
-  gap: 52px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 40px;
   align-items: center;
 }
 
@@ -961,8 +847,8 @@ html:not(.board) .circuit-board {
 
 .split {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 16px 48px;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 16px 40px;
   margin-top: 72px;
 }
 
@@ -989,11 +875,6 @@ html:not(.board) .circuit-board {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .menu a:hover {
-    color: var(--accent);
-    translate: 8px 0;
-  }
-
   .cart:not(.in):hover {
     --lift: 8px;
   }
@@ -1008,10 +889,6 @@ html:not(.board) .circuit-board {
     filter: none;
   }
 
-  .pin:hover {
-    filter: brightness(1.12);
-    box-shadow: inset 0 1px 0 #fff3cf, 0 0 34px #ffb45c90;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1020,73 +897,59 @@ html:not(.board) .circuit-board {
   }
 }
 
-/* Room for the traces when the margins are narrow. */
-@media (max-width: 1240px) {
-  .board .content,
-  .board .contact {
-    padding-left: 54px;
+/* The headings above, the rest under them. */
+@media (max-width: 899px) {
+  .content,
+  .view {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 20px;
   }
 
-  .board .place:not(.home) .title {
-    padding-left: 26px;
+  .content:has(.edge) {
+    grid-template-rows: auto 1fr auto;
   }
 
-}
-
-@media (max-width: 860px) {
-  .home .hero {
-    row-gap: 0;
+  .content:has(.edge) .menu-side,
+  .menu-side {
+    position: static;
+    grid-area: auto;
+    height: auto;
+    padding-top: 6px;
   }
 
-  .home .hero::before {
-    grid-column: 1 / 2;
-    width: min(154vw, 710px);
+  .view-open .here .scroll {
+    visibility: hidden;
   }
 
-  .home .photo-stack {
-    --card: min(26vw, 13.5svh);
-
-    margin-bottom: 16px;
+  .menu-side .menu a {
+    padding: 5px 0;
   }
 
-  .home .title {
-    margin-bottom: 8px;
+  .menu-side .menu .title {
+    padding: 6px 0;
+    font-size: clamp(2.1rem, 10vw, 3rem);
   }
 
-  .hero-statement {
-    margin: 0;
-    font-size: 1.08rem;
+  .pane {
+    grid-area: auto;
+    align-self: start;
+    padding-block: 30px 72px;
   }
 
-  .menu {
-    margin-top: 12px;
-  }
-
-  .home .hero-actions {
-    margin-top: 14px;
-  }
-
-  .bays:not(.shelf) {
-    --cart: calc((100vw - 54px - 20px - 48px) / 3);
-  }
-
-  .bays:not(.shelf) .cart-label b {
-    font-size: min(1.12rem, 2.1vw);
-  }
-
-  .bays.shelf {
-    --cart: min(220px, calc((100vw - 54px - 20px - 18px) / 2));
-
-    justify-content: space-around;
-    gap: 56px 18px;
+  .edge {
+    grid-area: auto;
+    margin-inline: -20px;
+    padding-inline: 12px;
   }
 
   .shelf-intro {
     margin: 72px 0 32px;
   }
 
-  .rows li > a,
-  .rows.posts li > a,
+  .rows:not(.posts) li > a {
+    grid-template: none;
+  }
+
   .about-top,
   .focus-grid,
   .approach-list,
@@ -1094,6 +957,10 @@ html:not(.board) .circuit-board {
   .split,
   .background-top {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rows:not(.posts) .what {
+    grid-area: auto;
   }
 
   .focus-grid,
@@ -1114,6 +981,35 @@ html:not(.board) .circuit-board {
   }
 }
 
+@media (max-width: 860px) {
+  .home .hero {
+    row-gap: 0;
+  }
+
+  .home .photo-stack {
+    --card: min(26vw, 13.5svh);
+
+    margin-bottom: 16px;
+  }
+
+  .home .title {
+    margin-bottom: 8px;
+  }
+
+  .hero-statement {
+    margin: 0;
+    font-size: 1.08rem;
+  }
+
+  .home .menu {
+    margin-top: 12px;
+  }
+
+  .home .hero-actions {
+    margin-top: 14px;
+  }
+}
+
 @media (max-width: 860px) and (max-height: 720px) {
   .home .photo-stack {
     --card: min(24vw, 10.5svh);
@@ -1125,11 +1021,11 @@ html:not(.board) .circuit-board {
     font-size: 1rem;
   }
 
-  .menu {
+  .home .menu {
     margin-top: 6px;
   }
 
-  .menu a {
+  .home .menu a {
     padding: 2px 0;
     font-size: 3.9svh;
   }
@@ -1137,32 +1033,11 @@ html:not(.board) .circuit-board {
   .home .hero-actions {
     margin-top: 8px;
   }
-
-  .contact {
-    padding-top: 14px;
-  }
-
-  .contact p {
-    margin: 12px 0;
-    font-size: 1rem;
-  }
-
-  .contact .meta {
-    margin-top: 12px;
-  }
 }
 
 @media (max-width: 680px) {
-  :root {
-    --bar: 101px;
-  }
-
   .home .title {
     font-size: 9vw;
-  }
-
-  .place:not(.home) .title {
-    font-size: min(2.6rem, 11.5vw);
   }
 
   .bays:not(.shelf) {
@@ -1173,8 +1048,8 @@ html:not(.board) .circuit-board {
     gap: 48px;
   }
 
-  .bays:not(.shelf) .cart-label b {
-    font-size: 1.12rem;
+  .bays.shelf {
+    gap: 56px 24px;
   }
 
   .small .cart-label b {
@@ -1186,27 +1061,12 @@ html:not(.board) .circuit-board {
     padding: 8% 7% 7%;
   }
 
-  .edge {
-    height: 176px;
-  }
-
   .edge-tab {
     gap: 8px;
-    height: 156px;
     padding-inline: 10px;
   }
 
   .edge-tab li + li::before {
     display: none;
-  }
-}
-
-@media (max-width: 680px) and (max-height: 640px) {
-  .edge {
-    height: 140px;
-  }
-
-  .edge-tab {
-    height: 120px;
   }
 }

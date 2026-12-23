@@ -4,6 +4,7 @@
 import { getCollection } from "astro:content";
 import Cartridge from "./Cartridge.astro";
 import Edge from "./Edge.astro";
+import Menu from "./Menu.astro";
 import T from "./T.astro";
 import TechTag from "./TechTag.astro";
 import { getBlogPostHrefForLocale, getPreferredBlogPost, groupBlogPostTranslations } from "../blog";
@@ -18,7 +19,6 @@ interface Props {
 }
 
 const { at } = Astro.props;
-const here = placeAt(at);
 
 const projects = projectsData.projects as Project[];
 const featured = ["Niilo22.dev", "WoW Guild Progress Tracker", "AI Workshop Playground"].map((title) => projects.find((project) => project.title === title)!);
@@ -52,103 +52,85 @@ const logos = [
 ];
 
 const place = (path: string) => {
-  const { x, y, title } = placeAt(path);
+  const { title } = placeAt(path);
   return {
     class: `place${path === at ? " here" : ""}${path === "/" ? " home" : ""}`,
     "data-place": path,
     "data-title-en": title.en,
     "data-title-fi": title.fi,
-    style: `--x:${x};--y:${y}`,
     inert: path !== at,
   };
 };
 const level = (path: string) => (path === at ? "h1" : "h2");
-const [HomeTitle, ProjectsTitle, AboutTitle, BlogTitle, ContactTitle] = ["/", "/projects/", "/about/", "/blog/", "/contact/"].map(level);
+const HomeTitle = level("/");
 ---
 
 <div class="stage">
-  <div class="world" style={`--x:${here.x};--y:${here.y}`}>
-    <svg class="wires" aria-hidden="true"></svg>
-    <canvas class="surge" aria-hidden="true"></canvas>
-
-    <section {...place("/")}>
-      <div class="circuit-board" aria-hidden="true">
-        <svg class="circuit-traces" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <radialGradient id="portrait-light" gradientUnits="userSpaceOnUse">
-              <stop />
-              <stop offset=".42" />
-              <stop offset="1" />
-            </radialGradient>
-          </defs>
-          <path stroke="url(#portrait-light)" />
-          <path stroke-opacity=".34" />
-        </svg>
-        <canvas class="circuit-lights"></canvas>
-      </div>
-      <div class="hero section-shell">
-        <div class="hero-copy">
-          <HomeTitle class="title" id="intro-title">{profile.name}</HomeTitle>
-          <p class="hero-statement"><T text={copy.hero.statement} /></p>
-          <nav aria-labelledby="intro-title">
-            <ul class="menu">
-              {places.slice(1).map(({ path, name }) => <li><a data-item href={path}><T text={name} /></a></li>)}
-            </ul>
-          </nav>
-          <div class="hero-actions">
-            <a class="button button-primary" href={`mailto:${profile.email}`}><T text={copy.hero.actions.email} /></a>
-            <a class="button" href={profile.cv.fi} data-language-href-en={profile.cv.en} data-language-href-fi={profile.cv.fi}><T text={copy.hero.actions.cv} /></a>
-          </div>
-        </div>
-        <div class="photo-stack" aria-hidden="true">
-          <div class="photo-card photo-card-left"><img src="/assets/ucs_profile.webp" width="350" height="600" alt="" /></div>
-          <div class="photo-card photo-card-center"><img src="/assets/big-photo.png" width="351" height="583" alt="" /></div>
-          <div class="photo-card photo-card-right"><img src="/assets/farming_profile.png" width="343" height="544" alt="" /></div>
+  {places.map(() => <div class="field" aria-hidden="true"></div>)}
+  <canvas class="circuit" aria-hidden="true"></canvas>
+  <section {...place("/")}>
+    <div class="hero section-shell">
+      <div class="hero-copy">
+        <HomeTitle class="title" id="intro-title">{profile.name}</HomeTitle>
+        <p class="hero-statement"><T text={copy.hero.statement} /></p>
+        <nav aria-labelledby="intro-title">
+          <ul class="menu">
+            {places.slice(1).map(({ path, name }) => <li><a data-item href={path}><T text={name} /></a></li>)}
+          </ul>
+        </nav>
+        <div class="hero-actions">
+          <a class="button button-primary" href={`mailto:${profile.email}`}><T text={copy.hero.actions.email} /></a>
+          <a class="button" href={profile.cv.fi} data-language-href-en={profile.cv.en} data-language-href-fi={profile.cv.fi}><T text={copy.hero.actions.cv} /></a>
         </div>
       </div>
-    </section>
+      <div class="photo-stack" aria-hidden="true">
+        <div class="photo-card photo-card-left"><img src="/assets/ucs_profile.webp" width="350" height="600" alt="" /></div>
+        <div class="photo-card photo-card-center"><img src="/assets/big-photo.png" width="351" height="583" alt="" /></div>
+        <div class="photo-card photo-card-right"><img src="/assets/farming_profile.png" width="343" height="544" alt="" /></div>
+      </div>
+    </div>
+  </section>
 
-    <section {...place("/projects/")}>
-      <div class="scroll" tabindex="-1"><div class="content">
-        <svg class="spurs" aria-hidden="true"></svg>
-        <ProjectsTitle class="title"><T text={copy.projects.title} /></ProjectsTitle>
+  <section {...place("/projects/")}>
+    <div class="scroll" tabindex="-1"><div class="content">
+      <Menu at="/projects/" title={level("/projects/")} />
+      <div class="pane">
         <ul class="bays">{featured.map((project, n) => <Cartridge project={project} shell={shells[n]} />)}</ul>
         <p class="shelf-intro"><T text={copy.projects.intro} /></p>
         <ul class="bays shelf">{others.map((project, n) => <Cartridge project={project} shell={shells[(n + 3) % shells.length]} small />)}</ul>
+      </div>
+    </div></div>
+  </section>
+
+  {histories.map(({ path, kind, items }) => (
+    <section {...place(path)}>
+      <div class="scroll" tabindex="-1"><div class="content">
+        <Menu at={path} title={level(path)} />
+        <div class="pane">
+          <ul class="rows">
+            {items.en.map((en, n) => (
+              <li>
+                <a data-item href={getBackgroundDetailHref(kind, en)}>
+                  <h3 data-morph>{en.organization}</h3>
+                  <span class="what">
+                    <b><T text={{ en: en.role, fi: items.fi[n].role }} /></b>
+                    <T text={{ en: en.summary, fi: items.fi[n].summary }} />
+                    <span class="tag-list">{en.tags.map((tag) => <TechTag tag={tag} />)}</span>
+                  </span>
+                  <span class="when"><T text={{ en: en.period, fi: items.fi[n].period }} /></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div></div>
     </section>
+  ))}
 
-    {histories.map(({ path, kind, items }) => {
-      const Title = level(path);
-      return (
-        <section {...place(path)}>
-          <div class="scroll" tabindex="-1"><div class="content">
-            <svg class="spurs" aria-hidden="true"></svg>
-            <Title class="title"><T text={placeAt(path).name} /></Title>
-            <ul class="rows">
-              {items.en.map((en, n) => (
-                <li>
-                  <a data-item href={getBackgroundDetailHref(kind, en)}>
-                    <h3 data-morph>{en.organization}</h3>
-                    <span class="what">
-                      <b><T text={{ en: en.role, fi: items.fi[n].role }} /></b>
-                      <T text={{ en: en.summary, fi: items.fi[n].summary }} />
-                      <span class="tag-list">{en.tags.map((tag) => <TechTag tag={tag} />)}</span>
-                    </span>
-                    <span class="when"><T text={{ en: en.period, fi: items.fi[n].period }} /></span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div></div>
-        </section>
-      );
-    })}
-
-    <section {...place("/about/")}>
-      <div class="scroll" tabindex="-1"><div class="content">
-        <svg class="spurs" aria-hidden="true"></svg>
-        <AboutTitle class="title"><T text={copy.about.title} /></AboutTitle>
+  <section {...place("/about/")}>
+    <div class="scroll" tabindex="-1"><div class="content">
+      <Menu at="/about/" title={level("/about/")} />
+      <div class="pane">
         <div class="about-top">
           <div>{copy.hero.lede.map((paragraph) => <p><T text={paragraph} /></p>)}</div>
           <dl class="proof">
@@ -193,13 +175,14 @@ const [HomeTitle, ProjectsTitle, AboutTitle, BlogTitle, ContactTitle] = ["/", "/
             </div>
           ))}
         </dl>
-      </div></div>
-    </section>
+      </div>
+    </div></div>
+  </section>
 
-    <section {...place("/blog/")}>
-      <div class="scroll" tabindex="-1"><div class="content">
-        <svg class="spurs" aria-hidden="true"></svg>
-        <BlogTitle class="title"><T text={copy.writing.title} /></BlogTitle>
+  <section {...place("/blog/")}>
+    <div class="scroll" tabindex="-1"><div class="content">
+      <Menu at="/blog/" title={level("/blog/")} />
+      <div class="pane">
         <p class="blog-intro"><T text={posts.length > 0 ? copy.writing.intro : copy.writing.empty} /></p>
         <ul class="rows posts">
           {posts.map((post) => (
@@ -217,13 +200,14 @@ const [HomeTitle, ProjectsTitle, AboutTitle, BlogTitle, ContactTitle] = ["/", "/
             </li>
           ))}
         </ul>
-      </div></div>
-    </section>
+      </div>
+    </div></div>
+  </section>
 
-    <section {...place("/contact/")}>
-      <svg class="spurs" aria-hidden="true"></svg>
-      <div class="contact">
-        <ContactTitle class="title"><T text={copy.contact.title} /></ContactTitle>
+  <section {...place("/contact/")}>
+    <div class="scroll" tabindex="-1"><div class="content">
+      <Menu at="/contact/" title={level("/contact/")} />
+      <div class="pane contact">
         <p><T text={copy.contact.text} /></p>
         <a class="address" href={`mailto:${profile.email}`}>{profile.email}</a>
         <p class="meta">
@@ -232,7 +216,6 @@ const [HomeTitle, ProjectsTitle, AboutTitle, BlogTitle, ContactTitle] = ["/", "/
         </p>
       </div>
       <Edge />
-    </section>
-  </div>
-  <canvas class="comet" aria-hidden="true"></canvas>
+    </div></div>
+  </section>
 </div>

@@ -1,7 +1,7 @@
 ---
 // A page that opens on top of the board from one of its places.
 import T from "./T.astro";
-import Edge from "./Edge.astro";
+import Menu from "./Menu.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import type { ComponentProps } from "astro/types";
 
@@ -17,7 +17,6 @@ const { title, lang, languageHrefs } = page;
 
 <BaseLayout {...page} view>
   <main>
-    <div class="view-ground"></div>
     <article
       class="view"
       data-title-en={title}
@@ -27,6 +26,7 @@ const { title, lang, languageHrefs } = page;
       data-href-fi={languageHrefs?.fi}
       tabindex="-1"
     >
+      <Menu at={back.href} />
       <div class="view-wrap">
         <a class="back-link" href={back.href}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
@@ -34,7 +34,6 @@ const { title, lang, languageHrefs } = page;
         </a>
         <slot />
       </div>
-      <Edge />
     </article>
   </main>
 </BaseLayout>

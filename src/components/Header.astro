@@ -1,6 +1,4 @@
 ---
-import T from "./T.astro";
-import { homeCopy as copy } from "../data/home";
 import { profile } from "../data/profile";
 
 interface Props {
@@ -12,21 +10,11 @@ const { languageHrefs } = Astro.props;
 const pathname = Astro.url.pathname;
 
 const labels = {
-  nav: { en: "Primary navigation", fi: "Päänavigaatio" },
   language: { en: "Language", fi: "Kieli" },
   home: { en: `${profile.siteName} home`, fi: `${profile.siteName} etusivu` },
   cv: { en: "Download CV in English", fi: "Lataa CV suomeksi" },
 };
 
-const navItems = [
-  { href: "/projects/", label: copy.projects.title },
-  { href: "/work/", label: copy.work.title },
-  { href: "/education/", label: copy.studies.title },
-  { href: "/about/", label: copy.about.title },
-  { href: "/blog/", label: copy.writing.title },
-];
-
-const isActive = (href: string) => pathname.startsWith(href);
 const languageLink = (language: "en" | "fi") => {
   const href = languageHrefs?.[language];
   return href ? { href, inPlace: false } : { href: `${pathname}?lang=${language}`, inPlace: true };
@@ -44,13 +32,6 @@ const languageLink = (language: "en" | "fi") => {
   >
     {profile.siteName.toLowerCase()}
   </a>
-  <nav class="site-nav" aria-label={labels.nav.fi} data-language-aria-en={labels.nav.en} data-language-aria-fi={labels.nav.fi}>
-    {navItems.map((item) => (
-      <a href={item.href} aria-current={isActive(item.href) ? "page" : undefined}>
-        <T text={item.label} />
-      </a>
-    ))}
-  </nav>
   <div class="header-actions">
     <nav class="language-switcher" aria-label={labels.language.fi} data-language-aria-en={labels.language.en} data-language-aria-fi={labels.language.fi}>
       {(["fi", "en"] as const).map((language) => {

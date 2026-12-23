@@ -1,0 +1,25 @@
+---
+// The headings of all places. The one you are at is the title of the page.
+import T from "./T.astro";
+import { places } from "../data/places";
+
+interface Props {
+  at: string;
+  /** The heading of the place itself. Without it, that is a link like the others. */
+  title?: "h1" | "h2";
+}
+
+const { at, title: Title } = Astro.props;
+---
+
+<nav class="menu-side" aria-label="Päänavigaatio" data-language-aria-en="Primary navigation" data-language-aria-fi="Päänavigaatio">
+  <ul class="menu">
+    {places.map(({ path, name }) => (
+      <li>
+        {path === at && Title
+          ? <Title class="title"><T text={name} /></Title>
+          : <a class:list={{ title: path === at }} data-item href={path} aria-current={path === at ? "true" : undefined}><T text={name} /></a>}
+      </li>
+    ))}
+  </ul>
+</nav>

@@ -1,84 +1,94 @@
-// A trip along a trace: a pulse of light runs ahead with the camera right above
-// it, moving in a little closer on the way and always level with the board.
-import type { Point } from "../circuit";
+// A trip to another place, above or below. The camera swings over to the trace
+// that leads there, goes along with the light in it, and is on its way to the
+// middle of the next place before the light gets there. It is one single curve
+// at one smoothly changing speed, always level with the board.
+import type { Point } from "./routes";
+import type { Pose } from "./scene";
 
-/** `x` and `y` are the point of the board in the middle of the screen. */
-export type Pose = Point & { zoom: number };
+export const duration = 1100;
 
-const step = 8;
-const settle = 420;
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const smooth = (value: number, from: number, to: number) => {
-  const t = clamp((value - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+// Speeds up gently, slows down more gently.
+const ease = (t: number) => {
+  const s = clamp(t) ** 0.84;
+  return s * s * s * (s * (s * 6 - 15) + 10);
 };
-const mix = (a: number, b: number, share: number) => a + (b - a) * share;
-
-function blur(values: number[], radius: number) {
-  const at = (i: number) => values[clamp(i, 0, values.length - 1)];
-  let sum = 0;
-  for (let i = -radius; i <= radius; i++) sum += at(i);
-  return values.map((_, i) => {
-    const mean = sum / (radius * 2 + 1);
-    sum += at(i + radius + 1) - at(i - radius);
-    return mean;
-  });
-}
 
 export class Flight {
-  readonly length: number;
-  /** When the pulse gets there, and when the camera comes to rest. */
-  readonly arrival: number;
-  readonly duration: number;
   private readonly lengths: number[] = [0];
-  private readonly poses: Pose[];
+  readonly length: number;
+  /** When the light is at the heading of the next place, and when it goes out. */
+  readonly landed: number;
+  readonly arrival = duration * 0.84;
+  private readonly marks: [number, number][];
+  private readonly slopes: number[];
 
-  constructor(readonly path: Point[], begin: Pose, end: Pose, screen: number) {
+  /**
+   * `distance` is how far down the next place is, and `swing` how far left the camera goes on the way.
+   * `heading` is where the word is that the light gets to.
+   */
+  constructor(readonly path: Point[], private readonly distance: number, private readonly swing: number, heading: Point) {
     for (let i = 1; i < path.length; i++) this.lengths.push(this.lengths[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
     this.length = this.lengths[path.length - 1];
-    this.arrival = clamp(500 + (this.length / screen) * 130, 620, 1000);
-    this.duration = this.arrival + settle;
 
-    const times = Array.from({ length: Math.ceil(this.duration / step) + 1 }, (_, i) => Math.min(this.duration, i * step));
-    const follow = times.map((time) => {
-      const pulse = this.at(this.reached(time));
-      const away = smooth(time, 0, this.arrival * 0.4);
-      const home = smooth(time, this.arrival * 0.9, this.duration);
-      return { x: mix(mix(begin.x, pulse.x, away), end.x, home), y: mix(mix(begin.y, pulse.y, away), end.y, home) };
+    // Along the way down the light keeps its height on the screen, a little ahead of the camera.
+    const from = path[0].y;
+    const passing = (y: number) => {
+      const i = path.findIndex((point, n) => n > 0 && (point.y - y) * distance >= 0);
+      const [a, b] = [path[i - 1], path[i]];
+      return this.lengths[i - 1] + ((y - a.y) / (b.y - a.y || 1)) * (this.lengths[i] - this.lengths[i - 1]);
+    };
+    const down = (share: number) => passing(from + (heading.y - from) * share);
+    const first = this.lengths[path.findIndex(({ y }) => Math.abs(y - from) > 2) - 1];
+    const word = this.length - path.slice().reverse().reduce((sum, point, i, all) => (i && all[i].x > heading.x - 1 && Math.abs(point.y - heading.y) < 60 ? sum + Math.hypot(point.x - all[i - 1].x, point.y - all[i - 1].y) : sum), 0);
+    const lead = ease(0.7);
+    this.marks = [[0, 0], [0.17, first], ...[0.32, 0.44, 0.56, 0.7].map((t): [number, number] => [t, Math.max(first + 1, down(Math.min(0.995, ease(t) / lead)))]), [this.arrival / duration, this.length]];
+    // Smooth through all of the marks, and never backwards.
+    const steps = this.marks.slice(1).map(([t, s], i) => (s - this.marks[i][1]) / (t - this.marks[i][0]));
+    this.slopes = this.marks.map((_, i) => {
+      const [a, b] = [steps[i - 1], steps[i]];
+      if (a === undefined) return b * 0.6;
+      if (b === undefined) return a * 0.5;
+      return a * b > 0 ? (2 * a * b) / (a + b) : 0;
     });
-    // The pulse takes corners sharply; the camera rounds them.
-    const soften = (values: number[]) => blur(blur(values, 4), 4);
-    const x = soften(follow.map((point) => point.x));
-    const y = soften(follow.map((point) => point.y));
-    this.poses = times.map((time, i) => ({
-      x: x[i],
-      y: y[i],
-      zoom: mix(mix(begin.zoom, 1.22, smooth(time, 0, this.arrival * 0.55)), end.zoom, smooth(time, this.arrival * 0.7, this.duration)),
-    }));
+    this.landed = this.when(word);
   }
 
-  /** How far along the trace the pulse is at a time. */
+  pose(time: number): Pose {
+    const share = ease(time / duration);
+    const arc = Math.sin(Math.PI * share);
+    return { x: -this.swing * arc, y: this.distance * share, zoom: 1 + 0.08 * arc * arc };
+  }
+
+  /** How far along the trace the light is. */
   reached(time: number) {
-    const t = clamp(time / this.arrival, 0, 1);
-    return this.length * (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2);
+    const t = time / duration;
+    const i = this.marks.findIndex(([at]) => at >= t);
+    if (i < 0) return this.length;
+    if (!i) return 0;
+    const [[t0, s0], [t1, s1]] = [this.marks[i - 1], this.marks[i]];
+    const span = t1 - t0;
+    const u = (t - t0) / span;
+    return s0 * (1 + 2 * u) * (1 - u) ** 2 + this.slopes[i - 1] * span * u * (1 - u) ** 2 + s1 * u * u * (3 - 2 * u) + this.slopes[i] * span * u * u * (u - 1);
   }
 
-  at(distance: number): Point {
+  /** When the light passes a distance along the trace. */
+  when(length: number) {
+    let [low, high] = [0, this.arrival];
+    for (let i = 0; i < 14; i++) {
+      const middle = (low + high) / 2;
+      if (this.reached(middle) < length) low = middle;
+      else high = middle;
+    }
+    return high;
+  }
+
+  at(time: number): Point {
+    const distance = this.reached(time);
     let i = 1;
     while (i < this.path.length - 1 && this.lengths[i] < distance) i++;
     const [a, b] = [this.path[i - 1], this.path[i]];
     const share = (distance - this.lengths[i - 1]) / (this.lengths[i] - this.lengths[i - 1] || 1);
-    return { x: mix(a.x, b.x, share), y: mix(a.y, b.y, share) };
-  }
-
-  /** The stretch of trace between two distances, corners included. */
-  between(from: number, to: number): Point[] {
-    return [this.at(from), ...this.path.filter((_, i) => this.lengths[i] > from && this.lengths[i] < to), this.at(to)];
-  }
-
-  pose(time: number): Pose {
-    const at = clamp(time / step, 0, this.poses.length - 1);
-    const [a, b] = [this.poses[Math.floor(at)], this.poses[Math.ceil(at)]];
-    return { x: mix(a.x, b.x, at % 1), y: mix(a.y, b.y, at % 1), zoom: mix(a.zoom, b.zoom, at % 1) };
+    return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share };
   }
 }

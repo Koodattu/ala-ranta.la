@@ -1,313 +1,480 @@
-// One board, seen through a camera. Going somewhere sends a pulse along the
-// trace that leads there, and pages open on top of the place they belong to.
-import { powerOn, Wave, type Point } from "../circuit";
+// One board, seen through a camera. Going somewhere sends light along the trace
+// that leads there, and pages open next to the headings of their place.
 import { chosenLanguage, language, setLanguage } from "../language";
-import { Flight, type Pose } from "./flight";
+import { duration, Flight } from "./flight";
 import { keep, load } from "./pages";
-import { draw, type Place, type Wiring } from "./wiring";
+import { behind, between, lengthOf, risen, route, type Box, type Cell, type Layout, type Point } from "./routes";
+import { coolTime, createScene, pointAt, pointOnCircle, Wave, type Mesh, type Pose } from "./scene";
 
 const root = document.documentElement;
 const find = <T extends Element = HTMLElement>(selector: string, from: ParentNode = document) => from.querySelector<T>(selector)!;
 const all = <T extends Element = HTMLElement>(selector: string, from: ParentNode = document) => [...from.querySelectorAll<T>(selector)];
 
-const world = find(".world");
-const ground = find(".view-ground") ?? document.createElement("div");
+const stage = find(".stage");
 const header = find(".site-header");
 const portraits = find(".photo-stack");
-const comet = find<HTMLCanvasElement>(".comet").getContext("2d")!;
-const under = find<HTMLCanvasElement>(".surge").getContext("2d")!;
+const canvas = find<HTMLCanvasElement>(".circuit");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const places: Place[] = all(".place").map((element) => ({
-  path: element.dataset.place!,
-  element,
-  x: Number(element.style.getPropertyValue("--x")),
-  y: Number(element.style.getPropertyValue("--y")),
-}));
-const menu = all<HTMLAnchorElement>(".menu a");
-const pins = all<HTMLAnchorElement>(".place .pin");
+const wide = matchMedia("(min-width: 900px)");
+const fields = all(".field");
+const places = all(".place").map((element) => ({ path: element.dataset.place!, element }));
+const background = getComputedStyle(root).getPropertyValue("--bg").trim();
+const createLights = () => createScene(canvas, [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16) / 255) as [number, number, number]);
+let scene = createLights();
 
-if (!ground.isConnected) {
-  ground.className = "view-ground";
-  find("main").append(ground);
-}
-
-let wiring: Wiring;
 let current = 0;
 let opened: { path: string; view: HTMLElement } | undefined;
 
 const placeOf = (path: string) => places.findIndex((place) => place.path === (path === "/" ? "/" : `/${path.split("/")[1]}/`));
 const scrollerOf = (place: number) => places[place].element.querySelector<HTMLElement>(".scroll");
+/** The heading of every place, as it is on the screen of one of them. */
+const headingsOf = (place: number) => {
+  const { element } = places[place];
+  return places.map(({ path }, i) => (i === place ? find(".title", element) : find(`.menu a[href="${path}"]`, element)));
+};
+
+/* ---------- The circuit ---------- */
+
+let width = 1;
+let height = 1;
+let weight = 3;
+const layouts: Layout[] = [];
+const cells: Cell[] = [];
+const meshes: Mesh[] = [];
+
+const boxOf = (element: Element): Box => {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  return { left, top, right, bottom };
+};
+// The words themselves, however wide the element around them is.
+const wordsOf = (element: Element): Box => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const { left, top, right, bottom } = range.getBoundingClientRect();
+  return { left, top, right, bottom };
+};
+
+function build(place: number) {
+  const { element } = places[place];
+  const band = portraits.offsetWidth / 10;
+  const scroller = scrollerOf(place);
+  const down = (box: Box): Box => ({ ...box, top: box.top + (scroller?.scrollTop ?? 0), bottom: box.bottom + (scroller?.scrollTop ?? 0) });
+  const rows = headingsOf(place).map((heading) => down(wordsOf(heading)));
+  const pane = element.querySelector<HTMLElement>(".pane");
+  let core = down(boxOf(pane ?? portraits));
+  if (pane) {
+    const parts = [...pane.children].map((part) => down(boxOf(part)));
+    core = { ...core, top: Math.max(core.top, Math.min(...parts.map(({ top }) => top)) - 10), bottom: Math.min(height, Math.max(...parts.map(({ bottom }) => bottom)) + 10) };
+  }
+  const layout: Layout = {
+    width, height, band, pitch: band / 5, place, rows, core,
+    portraits: !pane,
+    stacked: core.top > rows[rows.length - 1].bottom || core.bottom < rows[1].top,
+    copy: pane ? undefined : boxOf(find(".hero-copy", element)),
+    below: pane ? undefined : boxOf(find(".hero-actions", element)).bottom,
+    contacts: all(".pin", element).map((pin) => down(boxOf(pin))).map(({ left, right, top }) => ({ x: (left + right) / 2, y: top })),
+  };
+  layouts[place] = layout;
+  cells[place] = route(layout);
+  if (scene) {
+    if (meshes[place]) scene.drop(meshes[place]);
+    meshes[place] = scene.mesh(cells[place].traces, cells[place].shade, (point) => (point.x < -30 ? 0 : cells[place].calm(point)), layout.pitch);
+  }
+
+  const field = fields[place];
+  const size = pane ? { x: (core.right - core.left) * 1.75, y: Math.max(core.bottom - core.top, height * 0.6) * 1.5 } : { x: band * 21.5, y: band * 11.3 };
+  const middle = { x: (core.left + core.right) / 2, y: (core.top + core.bottom) / 2 + (pane ? 0 : band * 0.35) };
+  field.style.width = `${size.x}px`;
+  field.style.height = `${size.y}px`;
+  field.style.left = `${middle.x - size.x / 2}px`;
+  field.style.top = `${middle.y - size.y / 2}px`;
+  field.style.transformOrigin = `${size.x / 2 - middle.x}px ${size.y / 2 - middle.y}px`;
+}
+
+/** Measures everything again, after the screen or the words on it have changed. */
+function rebuild() {
+  width = stage.clientWidth;
+  height = stage.clientHeight;
+  weight = (portraits.offsetWidth / 50) * 0.36;
+  // More than this can't be told apart, and costs time on large screens.
+  scene?.resize(width, height, Math.min(devicePixelRatio, 2));
+  places.forEach((_, i) => build(i));
+  links.clear();
+  sent = [];
+  draw(performance.now());
+}
+
+/* ---------- Light ---------- */
+
+type Link = { on: boolean; head: number; age: number; next: number };
+type Sent = { trace: number; started: number; speed: number; strength: number; inward?: boolean; bold?: boolean };
+/** Headings and contacts that someone points at, by the number of their trace. */
+const links = new Map<number, Link>();
+let sent: Sent[] = [];
+let wave: { wave: Wave; start: number; pace: number; intro?: boolean; heads: Map<number, number> } | undefined;
+let trip: { flight: Flight; from: number; to: number; distance: number; street: Mesh; way: Mesh; at: number; rate: number; back: boolean; arrived: boolean; land: () => void } | undefined;
+let trail: { mesh: Mesh; offset: Point; at: number } | undefined;
+let frame = 0;
+let timer = 0;
+let last = 0;
+let nextSent = Infinity;
+let hush = 0;
+let lit = -Infinity;
+
+const connected = 120;
+const asleep = new Wave({ x: 0, y: 0 }, 1);
+// What the traces start behind doesn't need to be waited for.
+const startOf = (place: number) => (place ? 0 : layouts[0].band * 3.5);
+const flash = (age: number, time: number) => (age < 0 ? 0 : Math.max(0, 1 - age / time) ** 2);
+
+function send(now: number) {
+  const { traces } = cells[current];
+  const first = Math.floor(Math.random() * traces.length);
+  // A short one would only blink.
+  if (lengthOf(traces[first].points) < layouts[current].band * 6) return;
+  const count = Math.random() < 0.7 ? 1 : 2 + Math.floor(Math.random() * 2);
+  const speed = 0.31 + Math.random() * 0.13;
+  const inward = Math.random() < 0.4;
+  for (let i = 0; i < count && traces[first + i]?.bundle === traces[first].bundle; i++) {
+    sent.push({ trace: first + i, started: now + i * 95, speed: speed * (1 - 0.045 * i), strength: 0.6, inward });
+  }
+}
+
+function draw(now: number) {
+  if (!scene || !cells[current]) return;
+  const passed = Math.min(50, now - last);
+  last = now;
+  const pose: Pose = trip ? trip.flight.pose(trip.at) : { x: 0, y: 0, zoom: 1 };
+  const { core } = layouts[current];
+  hush += ((opened && wide.matches ? 1 : 0) - hush) * (1 - Math.exp(-passed / 70));
+  // Traces brighten as light goes by.
+  const lamp = trip && trip.at < trip.flight.arrival ? trip.flight.at(trip.at) : undefined;
+  scene.begin(pose, weight, [core.left, 0, width, height], trip ? 0 : hush);
+
+  const at = trip ? trip.from : current;
+  const zero = { x: 0, y: 0 };
+  // On a narrow screen the headings scroll away, and their traces with them.
+  const scrolled = (place: number) => {
+    if (!layouts[place].stacked || !place) return { offset: 0, strength: 1 };
+    const by = opened && place === current ? opened.view.scrollTop : (scrollerOf(place)?.scrollTop ?? 0);
+    return { offset: -by, strength: Math.max(0, 1 - by / 260) };
+  };
+  const base = (place: number, y: number) => {
+    const { offset, strength } = scrolled(place);
+    const dark = places[place].element.classList.contains("unseen");
+    const spreading = wave && !wave.intro && place === current;
+    scene!.rest(meshes[place], { x: 0, y: y + offset }, strength, lamp && { x: lamp.x, y: lamp.y - y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6);
+  };
+  base(at, 0);
+  if (trip) {
+    base(trip.to, trip.distance);
+    scene.rest(trip.street, zero, 1, lamp);
+  }
+
+  if (wave) {
+    const elapsed = (now - wave.start) / wave.pace;
+    const { wave: spreading, intro } = wave;
+    const offset = { x: 0, y: trip ? trip.distance : 0 };
+    if (intro && elapsed < Wave.travel) scene.cover(spreading, elapsed);
+    const quiet = intro ? Math.min(1, Math.max(0, (elapsed - 800) / 700)) : 1;
+    if (elapsed > 0) {
+      const { calm } = cells[current];
+      const seen = (point: Point) => 1 - quiet + quiet * calm(point);
+      scene.wave(meshes[current], offset, spreading, elapsed, intro ? 0.85 : 0.7, quiet);
+      if (intro) scene.spark(spreading.origin, offset, portraits.offsetWidth * 1.15, 0.75 * flash(elapsed, 950));
+      cells[current].traces.forEach((trace, i) => {
+        const radius = spreading.front(elapsed) - (spreading.spread * trace.delay) / 4;
+        if (radius <= 0) return;
+        const point = pointOnCircle(trace.points, spreading.origin, radius);
+        if (point) scene!.spark(point, offset, weight * (intro ? 7 : 5.5), 0.9 * seen(point) * risen(lengthOf([trace.points[0], point]), trace.rise));
+        else if (trace.via && lengthOf([spreading.origin, trace.points[trace.points.length - 1]]) < radius) {
+          if (!wave!.heads.has(i)) wave!.heads.set(i, elapsed);
+          const end = trace.points[trace.points.length - 1];
+          scene!.spark(end, offset, weight * 9, 0.9 * flash(elapsed - wave!.heads.get(i)!, 1100) * seen(end));
+        }
+      });
+    }
+    if (elapsed > Wave.time) wave = undefined;
+  }
+
+  const mesh = meshes[at];
+  const cell = cells[at];
+  const { offset, strength } = scrolled(at);
+  const here = { x: 0, y: offset };
+  sent = sent.filter(({ trace, started, speed, strength: power, inward, bold }) => {
+    const { points, via, gap } = cell.traces[trace];
+    const length = lengthOf(points);
+    const run = (now - started) * speed;
+    const head = inward ? length - run : run;
+    if (run > 0) {
+      scene!.pulse(mesh, trace, here, head, speed, power * strength, { direction: inward ? -1 : 1, quiet: bold && !at ? 0 : 1 });
+      const calm = (point: Point) => (bold ? 1 : cell.calm(point));
+      const point = pointAt(points, head);
+      if (point && !behind(point, gap)) scene!.spark(point, here, weight * 7, Math.min(1, power * 1.4) * calm(point) * strength);
+      const age = inward ? run / speed : (run - length) / speed;
+      const end = points[points.length - 1];
+      if (via) scene!.spark(end, here, weight * 9, power * flash(age, 900) * calm(end) * strength);
+    }
+    return run < length + coolTime * speed;
+  });
+
+  for (const [trace, link] of links) {
+    const { points, gap } = cell.traces[trace];
+    const length = lengthOf(points);
+    link.head = Math.min(length + 4000, link.head + passed * 2.6);
+    // Held at one heat while connected. After that it cools like everything else.
+    if (link.on) link.age += (connected - link.age) * (1 - Math.exp(-passed / 45));
+    else link.age += passed * 1.5;
+    if (link.age > coolTime) links.delete(trace);
+    scene.pulse(mesh, trace, here, link.head, 2.6, 0.7 * strength, { oldest: link.age, quiet: at ? 1 : 0 });
+    const point = pointAt(points, link.head);
+    if (point && !behind(point, gap)) scene.spark(point, here, weight * 9, strength);
+    if (link.on && !trip && now > link.next) {
+      link.next = now + 520;
+      sent.push({ trace, started: now - startOf(at) / 0.9, speed: 0.9, strength: 0.9, bold: true });
+    }
+  }
+
+  // Where you are stays connected.
+  const lane = cells[current].lanes[current];
+  if (current && lane) {
+    const { offset, strength } = scrolled(current);
+    const on = Math.min(1, (now - lit) / 500);
+    scene.pulse(meshes[current], cells[current].traces.indexOf(lane), { x: 0, y: offset + (trip?.arrived ? trip.distance : 0) }, 1e6, 1, 0.55 * on * strength, { oldest: 420 });
+  }
+
+  if (trip) {
+    scene.pulse(trip.way, 0, zero, trip.at, 1, 1);
+    if (lamp) {
+      const shown = sinking(trip.to, trip.flight.path, lamp);
+      scene.spark(lamp, zero, 24 + weight * 9, shown);
+      scene.spark(lamp, zero, 90 + weight * 20, 0.35 * shown);
+    }
+  } else if (trail) {
+    trail.at += passed;
+    scene.pulse(trail.mesh, 0, trail.offset, trail.at, 1, 1);
+    if (trail.at > duration + coolTime) dropTrail();
+  }
+  scene.end();
+}
+
+function dropTrail() {
+  if (trail) scene?.drop(trail.mesh);
+  trail = undefined;
+}
+
+const busy = () => Boolean(trip || wave || trail || sent.length || links.size || performance.now() - lit < 520 || Math.abs(hush - (opened && wide.matches ? 1 : 0)) > 0.01);
+
+function tick(now: number) {
+  if (trip) move(now);
+  if (now >= nextSent && !trip && !opened) {
+    send(now);
+    nextSent = now + 1500 + Math.random() * 2000;
+  }
+  draw(now);
+  if (busy()) frame = requestAnimationFrame(tick);
+  else {
+    frame = 0;
+    // Dark until the next stray pulse.
+    timer = window.setTimeout(run, Math.max(0, Math.min(nextSent - performance.now(), 1e6)));
+  }
+}
+
+function run() {
+  clearTimeout(timer);
+  if (frame || document.hidden) return;
+  if (still.matches) return draw(performance.now());
+  last = performance.now();
+  frame = requestAnimationFrame(tick);
+}
+
+document.addEventListener("visibilitychange", () => {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  run();
+});
+canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+canvas.addEventListener("webglcontextrestored", () => {
+  endTrip();
+  dropTrail();
+  meshes.length = 0;
+  scene = createLights();
+  rebuild();
+});
 
 /* ---------- Camera ---------- */
 
-type Trip = { flight: Flight; from: number; start: number; time: number; arrived: boolean; land: () => void };
-let trip: Trip | undefined;
-let glow: { flight: Flight; start: number } | undefined;
-let surge: { wave: Wave; start: number } | undefined;
-let frame = 0;
-// How fast current spreads out over a place, compared to the intro.
-const pace = 0.36;
+function put(place: number, pose?: Pose, down = 0) {
+  const transform = pose ? `translate(${(width / 2) * (1 - pose.zoom) - pose.x * pose.zoom}px, ${(height / 2) * (1 - pose.zoom) + (down - pose.y) * pose.zoom}px) scale(${pose.zoom})` : "";
+  places[place].element.style.transform = transform;
+  fields[place].style.transform = transform;
+}
 
-const poseOf = (place: number): Pose => ({
-  x: places[place].element.offsetLeft + world.clientWidth / 2,
-  y: places[place].element.offsetTop + world.clientHeight / 2,
-  zoom: 1,
-});
-const flightTo = (to: number, path: Point[], from: Pose) => new Flight(path, from, poseOf(to), Math.hypot(world.clientWidth, world.clientHeight));
-const look = ({ x, y, zoom }: Pose) => {
-  world.style.transform = `translate(${world.clientWidth / 2 - x * zoom}px, ${world.clientHeight / 2 - y * zoom}px) scale(${zoom})`;
-};
-const rest = () => look(poseOf(current));
+/** The light that arrives goes in under the content. */
+const sinking = (place: number, path: Point[], point: Point) => risen(lengthOf([point, path[path.length - 1]]), cells[place].lanes[place].rise);
 
-// Resolves once the camera is there. A trip that is cut short never does.
 function fly(to: number, animate: boolean) {
   return new Promise<void>((land) => {
     const from = current;
-    current = to;
-    lights?.wake(false);
-    places.forEach(({ element }, i) => { element.inert = i !== to; });
-    const scroller = scrollerOf(to);
-    if (animate && scroller) scroller.scrollTop = 0;
+    if (animate && scrollerOf(to)) scrollerOf(to)!.scrollTop = 0;
+    sent = [];
+    wave = undefined;
+    dropTrail();
+    for (const link of links.values()) link.on = false;
 
-    if (!animate || still.matches || !wiring) {
-      endTrip();
-      rest();
-      if (animate) world.animate([{ opacity: 0 }, { opacity: 1 }], 180);
-      arrive(from);
-      lights?.wake(!to);
+    if (!animate || still.matches || !scene || !cells[to]) {
+      links.clear();
+      arrive(from, to);
+      if (animate) stage.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+      places[to].element.classList.remove("unseen");
+      run();
       return land();
     }
-
-    // On a new course mid-flight, the pulse carries on along the traces from where it is.
-    const running = trip?.flight;
-    const reached = running?.reached(trip!.time) ?? 0;
-    const path = !running
-      ? wiring.route(from, to)
-      : to === trip!.from
-        ? running.between(0, reached).reverse()
-        : [...running.between(reached, running.length), ...wiring.route(from, to)];
-    trip = { flight: flightTo(to, path, running?.pose(trip!.time) ?? poseOf(from)), from, start: 0, time: 0, arrived: false, land };
-    glow = surge = undefined;
+    const distance = Math.sign(to - from) * Math.round(height + Math.min(340, Math.max(200, height * 0.3)));
+    const { traces, path } = between(cells[from], cells[to], layouts[from], layouts[to], distance);
+    const { pitch } = layouts[from];
+    const { left, right, top, bottom } = layouts[to].rows[to];
+    const flight = new Flight(path, distance, Math.min(width * 0.5, 860), { x: left, y: distance + (top + bottom) / 2 });
+    const street = scene.mesh(traces, () => [55, 139, 195, 0.14], () => 1, pitch);
+    // Only the light in it is drawn, by when it gets where.
+    const way = scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap: [left, right] }], () => [0, 0, 0, 0], (point) => sinking(to, path, point), pitch, (length) => flight.when(length));
+    trip = { flight, from, to, distance, street, way, at: 0, rate: 1, back: false, arrived: false, land };
+    // The heading that was chosen lights up, also when nothing pointed at it.
+    links.set(cells[from].traces.indexOf(cells[from].lanes[to]), { on: false, head: 1e5, age: 40, next: Infinity });
+    places.forEach(({ element }) => { element.inert = true; });
     root.classList.add("flying");
-    places[from].element.classList.remove("here");
+    fields[to].classList.add("on");
+    for (const place of [from, to]) places[place].element.classList.add("near");
     if (!from) flare();
     run();
   });
 }
 
-function run() {
-  cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(tick);
+function move(now: number) {
+  const { flight, from, to, distance, land } = trip!;
+  // After a stall the camera carries on from where it was instead of jumping ahead.
+  const passed = Math.min(34, now - last);
+  trip!.rate += ((trip!.back ? -1 : 1) - trip!.rate) * (1 - Math.exp(-passed / 80));
+  trip!.at += passed * trip!.rate;
+  const { at, back } = trip!;
+  if (back ? at <= 0 : at >= duration) {
+    const { street, way } = trip!;
+    trip = undefined;
+    scene!.drop(street);
+    links.clear();
+    if (back) scene!.drop(way);
+    else trail = { mesh: way, offset: { x: 0, y: -distance }, at };
+    if (wave && back) wave = undefined;
+    grounded(from, to);
+    if (back) arrive(to, from);
+    else settleAt(to, from);
+    return land();
+  }
+  const pose = flight.pose(at);
+  put(from, pose);
+  put(to, pose, distance);
+  // The headings and the portraits are there all along. What belongs to them comes and goes.
+  places[from].element.classList.toggle("here", at < 60);
+  places[to].element.classList.toggle("here", at >= duration * 0.42);
+  if (!back && !trip!.arrived && at >= flight.landed) {
+    trip!.arrived = true;
+    arrive(from, to);
+    reveal(distance);
+  }
 }
 
-/* Drawing a part of the board for the first time takes long enough to stall a
-   flight. So the camera makes the rounds once beforehand, behind a still picture
-   of the screen, when nobody is doing anything. */
-let rehearsal: ViewTransition | undefined;
-let rehearsed = still.matches || !document.startViewTransition;
-let touched = 0;
-for (const type of ["pointermove", "pointerdown", "wheel", "touchstart", "keydown"]) {
-  addEventListener(type, () => {
-    touched = performance.now();
-    endRehearsal();
-  }, { passive: true, capture: true });
+function grounded(...both: number[]) {
+  root.classList.remove("flying");
+  for (const place of both) {
+    put(place);
+    places[place].element.classList.remove("near");
+  }
 }
 
-function rehearse() {
-  if (rehearsed) return;
-  if (opened || trip || document.hidden || performance.now() - touched < 500) return void setTimeout(rehearse, 300);
-  rehearsed = true;
-  root.classList.add("rehearsing");
-  const picture = (rehearsal = document.startViewTransition(() => {}));
-  picture.finished.finally(() => root.classList.remove("rehearsing"));
-  const flights = places.flatMap((_, i) => (i === current ? [] : [flightTo(i, wiring.route(current, i), poseOf(current))]));
-  const poses = flights.flatMap((flight) => [0.3, 0.55, 1].map((share) => flight.pose(flight.duration * share)));
-  const next = () => {
-    if (rehearsal !== picture) return;
-    const pose = poses.shift();
-    if (!pose) return endRehearsal();
-    look(pose);
-    requestAnimationFrame(next);
-  };
-  picture.ready.then(next, endRehearsal);
-}
-
-function endRehearsal() {
-  if (!rehearsal) return;
-  rehearsal.skipTransition();
-  rehearsal = undefined;
-  rest();
-}
-
-function arrive(from: number) {
+/** The current is at a place now: that is the one to use and see. */
+function arrive(from: number, to: number) {
+  current = to;
+  lit = performance.now();
   places.forEach(({ element }, i) => {
-    element.classList.toggle("here", i === current);
-    wiring?.chips[i].classList.toggle("on", i === current);
+    element.classList.toggle("here", i === to);
+    fields[i].classList.toggle("on", i === to);
   });
-  if (!current) flare();
-  if (opened) return;
-  reveal();
-  // Coming home, the menu remembers where you were.
-  if (!current) menu[from - 1]?.focus({ preventScroll: true });
-  else (scrollerOf(current) ?? places[current].element).focus({ preventScroll: true });
+  if (!to) flare();
+  if (!trip) settleAt(to, from);
 }
 
-const pieces = ".hero-copy > :not(nav), .menu li, .title, .bays > li, .shelf-intro, .rows > li, .blog-intro, .about-top > *, .part, .focus-grid > *, .career-thread > *, .approach-list > *, .contact > *, .edge";
+/** Only the place on the screen can be used. Keys go to it when someone just came `from` another. */
+function settleAt(place: number, from?: number) {
+  places.forEach(({ element }, i) => { element.inert = i !== place || (Boolean(opened) && !wide.matches); });
+  nextSent = still.matches ? Infinity : performance.now() + 1400;
+  if (from === undefined || opened) return;
+  // Coming home, the menu remembers where you were.
+  (place ? scrollerOf(place) : headingsOf(0)[from])?.focus({ preventScroll: true });
+}
 
-// Current spreads out from the chip over the whole place, and things come on as it gets to them.
-function reveal() {
-  if (still.matches || !wiring || !lights) return;
+const pieces = ":is(.bays > li, .shelf-intro, .rows > li, .blog-intro, .about-top > *, .part, .focus-grid > *, .career-thread, .approach-list > *, .contact > *, .edge)";
+let revealing: { element: HTMLElement; animations: Animation[] } | undefined;
+
+function revealed() {
+  if (!revealing) return;
+  const { element, animations } = revealing;
+  revealing = undefined;
+  element.classList.remove("unseen");
+  for (const animation of animations) animation.cancel();
+}
+
+/** The first time at a place, light spreads out over all of it, and things come on as it gets to them. */
+function reveal(down = 0) {
   const { element } = places[current];
-  if (current) {
-    surge = { wave: wiring.wave(current), start: performance.now() };
-    under.canvas.style.translate = `${element.offsetLeft - wiring.street}px ${element.offsetTop - wiring.street}px`;
-  } else {
-    lights.wake(true);
-  }
-  const wave = surge?.wave ?? lights.surge(pace);
-  const { left, top } = element.getBoundingClientRect();
-  const scale = trip?.flight.pose(trip.time).zoom ?? 1;
-  for (const piece of all(pieces, element)) {
-    const box = piece.getBoundingClientRect();
-    const away = { x: (box.left - left) / scale - wave.origin.x, y: (box.top - top) / scale - wave.origin.y };
-    if (away.y + wave.origin.y > world.clientHeight) continue;
-    // Measured to the middle of the piece, or its start when it's a long line of text.
-    const distance = Math.hypot(away.x + Math.min(box.width / scale / 2, 180), away.y + box.height / scale / 2);
-    piece.animate([{ opacity: 0, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1.5)", offset: 0.35 }, { opacity: 1, filter: "brightness(1)" }], {
-      duration: 380,
-      delay: wave.when(distance) * pace,
-      easing: "ease-out",
-      fill: "backwards",
-    });
-  }
+  if (!element.classList.contains("unseen")) return;
+  if (still.matches || !scene) return element.classList.remove("unseen");
+  const { origin } = cells[current];
+  const spreading = new Wave(origin, Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)));
+  const pace = 0.32;
+  wave = { wave: spreading, start: performance.now(), pace, heads: new Map() };
+  const pose = trip?.flight.pose(trip.at) ?? { x: 0, y: 0, zoom: 1 };
+  const animations = all(pieces, element).map((piece) => {
+    const { left, top, width: wide, height: tall } = piece.getBoundingClientRect();
+    const at = {
+      x: (left - width / 2) / pose.zoom + width / 2 + pose.x,
+      y: (top - height / 2) / pose.zoom + height / 2 + pose.y - down,
+    };
+    // Measured to the middle of it, or to its start when it's a long line of text.
+    const away = Math.hypot(at.x + Math.min(wide / 2, 150) - origin.x, at.y + Math.min(tall / 2, 120) - origin.y);
+    return piece.animate([{ opacity: 0.001 }, { opacity: 1 }], { duration: 340, delay: Math.min(900, spreading.when(away) * pace), easing: "ease-out", fill: "both" });
+  });
+  revealing = { element, animations };
+  const mine = revealing;
+  Promise.allSettled(animations.map(({ finished }) => finished)).then(() => {
+    if (revealing === mine) revealed();
+  });
   run();
 }
 
 function endTrip() {
-  if (trip && !trip.arrived) arrive(trip.from);
-  trip = glow = surge = undefined;
-  cancelAnimationFrame(frame);
-  root.classList.remove("flying");
-  clear();
-}
-
-function clear() {
-  for (const context of [comet, under]) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
-  }
+  if (!trip) return;
+  const { to, street, way, land } = trip;
+  const from = trip.from;
+  trip = undefined;
+  for (const mesh of [street, way]) scene?.drop(mesh);
+  links.clear();
+  grounded(from, to);
+  if (current !== to) arrive(from, to);
+  else settleAt(to, from);
+  land();
 }
 
 // Current passing through the processor lights up the portraits.
 function flare() {
   if (still.matches) return;
-  portraits.animate([{ filter: "brightness(1)" }, { filter: "brightness(1.45)", offset: 0.3 }, { filter: "brightness(1)" }], { duration: 420, delay: current ? 90 : 0 });
-}
-
-function tick(now: number) {
-  clear();
-  let pose = poseOf(current);
-  if (trip) {
-    trip.start ||= now - 8;
-    trip.time = now - trip.start;
-    const { flight, time, from, land } = trip;
-    pose = flight.pose(time);
-    look(pose);
-    if (!trip.arrived && time >= flight.arrival) {
-      trip.arrived = true;
-      glow = { flight, start: trip.start };
-      arrive(from);
-    }
-    if (time >= flight.duration) {
-      trip = undefined;
-      rest();
-      root.classList.remove("flying");
-      lights?.wake(!current);
-      land();
-    }
-  }
-  const density = comet.canvas.width / world.clientWidth;
-  if (surge) {
-    const elapsed = Math.max(0, now - surge.start) / pace;
-    under.setTransform(density, 0, 0, density, wiring.street * density, wiring.street * density);
-    if (elapsed > Wave.time) surge = undefined;
-    else surge.wave.draw(under, elapsed, 190);
-  }
-  // The pulse is drawn in the coordinates of the board, right on top of its trace.
-  const scale = density * pose.zoom;
-  comet.setTransform(scale, 0, 0, scale, comet.canvas.width / 2 - pose.x * scale, comet.canvas.height / 2 - pose.y * scale);
-  if (trip && !trip.arrived) drawPulse(trip.flight, trip.time);
-  else if (glow) {
-    const time = now - glow.start;
-    if (time > glow.flight.arrival + 620) glow = undefined;
-    else drawPulse(glow.flight, time);
-  }
-  if (trip || glow || surge) frame = requestAnimationFrame(tick);
-}
-
-// A round glow, drawn once and stamped where the light is.
-const spark = document.createElement("canvas");
-spark.width = spark.height = 128;
-{
-  const context = spark.getContext("2d")!;
-  const fade = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  for (const [at, color] of [[0, "#ffffff"], [0.1, "#f2fdff"], [0.2, "#8deeffc0"], [0.45, "#1fb4ff4a"], [1, "#1684ff00"]] as const) fade.addColorStop(at, color);
-  context.fillStyle = fade;
-  context.fillRect(0, 0, 128, 128);
-}
-
-function drawPulse(flight: Flight, time: number) {
-  const { processor, weight } = wiring;
-  const head = flight.reached(time);
-  const tail = Math.min(flight.reached(time - 170), head - 60);
-  comet.globalCompositeOperation = "lighter";
-  comet.lineJoin = "round";
-
-  const stroke = (points: Point[], width: number, color: string, alpha: number) => {
-    comet.beginPath();
-    for (const { x, y } of points) comet.lineTo(x, y);
-    comet.lineWidth = width;
-    comet.strokeStyle = color;
-    comet.globalAlpha = alpha;
-    comet.stroke();
-  };
-  // Light behind the portraits doesn't show.
-  const bare = ({ x, y }: Point) => Math.min(1, Math.max(0, Math.hypot(x - processor.x, y - processor.y) / processor.radius - 0.7));
-
-  // The trace stays warm for a moment, so the way you came can be seen.
-  const fading = Math.max(0, 1 - Math.max(0, time - flight.arrival) / 620);
-  const parts = 28;
-  for (let i = 0; i < parts; i++) {
-    const [a, b] = [(head * i) / parts, (head * (i + 1)) / parts];
-    if (b - a < 1) continue;
-    const share = bare(flight.at((a + b) / 2));
-    const points = flight.between(a, b);
-    stroke(points, weight * 1.1, "#2fb8ff", 0.6 * share * fading);
-    stroke(points, weight * 4, "#1684ff", 0.16 * share * fading);
-  }
-  if (time < flight.arrival) {
-    for (let i = 0; i < 12; i++) {
-      const [a, b] = [i, i + 1].map((n) => Math.max(0, tail + ((head - tail) * n) / 12));
-      if (b - a < 0.5) continue;
-      const points = flight.between(a, b);
-      const share = ((i + 1) / 12) ** 2 * bare(points[0]);
-      stroke(points, weight * 7, "#1fb4ff", 0.24 * share);
-      stroke(points, weight * 2.6, "#7deeff", 0.75 * share);
-      stroke(points, weight * 1.3, "#ffffff", share);
-    }
-  }
-  const lamp = time < flight.arrival ? 1 : Math.max(0, 1 - (time - flight.arrival) / 380);
-  const { x, y } = flight.at(head);
-  const size = 46 + (1 - lamp) * 70;
-  comet.globalAlpha = lamp * bare({ x, y });
-  comet.drawImage(spark, x - size, y - size, size * 2, size * 2);
-  comet.globalAlpha = 1;
+  portraits.animate([{ filter: "brightness(1)" }, { filter: "brightness(1.4)", offset: 0.3 }, { filter: "brightness(1)" }], { duration: 520 });
 }
 
 /* ---------- Pages ---------- */
 
 let running: Animation[] = [];
 const itemOf = (path: string) => all<HTMLAnchorElement>("[data-item]", places[current].element).find((item) => item.getAttribute("href") === path);
+const paneOf = (place: number) => places[place].element.querySelector<HTMLElement>(".pane");
 const scrolled = new Map<string, number>();
 
 function finishRunning() {
@@ -321,15 +488,18 @@ function morph(from: Element, to: Element) {
   return `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${from instanceof HTMLImageElement ? a.width / b.width : size(from) / size(to)})`;
 }
 
-const partsOf = (view: HTMLElement) => all(".rise, .back-link, .edge", view);
+const partsOf = (view: HTMLElement) => all(".rise, .back-link", view);
+const fadePane = (from: number, to: number, time: number) =>
+  paneOf(current)!.animate([{ opacity: from, visibility: "visible" }, { opacity: to, visibility: "visible" }], { duration: time, easing: "ease-out" });
 
 async function open(path: string, view: HTMLElement, animate: boolean) {
   finishRunning();
-  surge = undefined;
+  revealed();
   const item = itemOf(path);
   const cart = item?.classList.contains("cart") ? item : undefined;
   opened = { path, view };
-  places[current].element.inert = true;
+  paneOf(current)!.inert = true;
+  places[current].element.inert = !wide.matches;
   cart?.style.removeProperty("--rx");
   cart?.style.removeProperty("--ry");
   cart?.classList.add("in");
@@ -343,18 +513,19 @@ async function open(path: string, view: HTMLElement, animate: boolean) {
   view.scrollTop = scrolled.get(path) ?? 0;
   root.classList.add("view-open");
   view.focus({ preventScroll: true });
+  run();
   if (!animate) return;
-  running = [ground.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" })];
-  if (still.matches || !target) return void running.push(view.animate([{ opacity: 0 }, { opacity: 1 }], 180));
+  if (still.matches || !target) return void (running = [view.animate([{ opacity: 0 }, { opacity: 1 }], 180)]);
   const glide = { duration: 400, easing: "cubic-bezier(.3,0,.1,1)" };
-  running.push(
+  running = [
+    fadePane(1, 0, 160),
     source
       ? target.animate([{ transform: morph(source, target), transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], glide)
       : target.animate([{ opacity: 0 }, { opacity: 1 }], 220),
     ...partsOf(view).map((part) =>
       part.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: 150, easing: "cubic-bezier(.23,1,.32,1)", fill: "backwards" }),
     ),
-  );
+  ];
   cart?.classList.add("away");
 }
 
@@ -365,7 +536,9 @@ function close(animate: boolean) {
   const item = itemOf(path);
   scrolled.set(path, view.scrollTop);
   opened = undefined;
+  paneOf(current)!.inert = false;
   places[current].element.inert = false;
+  run();
   const done = () => {
     view.hidden = true;
     root.classList.remove("view-open");
@@ -375,7 +548,7 @@ function close(animate: boolean) {
   item?.scrollIntoView({ block: "nearest" });
   const [source, target] = [item?.querySelector("[data-morph]"), view.querySelector("[data-morph]")];
   const fade = { duration: 220, easing: "ease-in", fill: "forwards" } as const;
-  running = [ground.animate([{ opacity: 1 }, { opacity: 0 }], fade)];
+  running = [fadePane(0, 1, 260)];
   if (still.matches || !source || !target || view.scrollTop > view.clientHeight) {
     running.push(view.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, duration: 160 }));
   } else {
@@ -397,7 +570,6 @@ function close(animate: boolean) {
 let wanted = "";
 
 async function go(path: string, { push = true, animate = true } = {}) {
-  endRehearsal();
   const to = placeOf(path);
   const isPlace = places[to].path === path;
   const again = wanted === path;
@@ -407,34 +579,41 @@ async function go(path: string, { push = true, animate = true } = {}) {
   if (push) scrolled.delete(path);
   const coming = isPlace ? undefined : load(path);
   if (opened) close(animate && to === current && isPlace);
-  describe(places[to].element, to);
-  const flown = to === current && !trip ? undefined : to === current ? landing : (landing = fly(to, animate));
-  if (!coming) return;
+  describe(places[to].element);
   try {
+    const flown = travel(to, path, animate);
     const view = await coming;
-    if (wanted !== path) return;
-    describe(view, to);
+    if (view && wanted === path) describe(view);
     await flown;
-    if (wanted === path) await open(path, view, animate);
+    if (view && wanted === path) await open(path, view, animate);
   } catch {
     // Without the page's content, let the browser try, and show what it finds.
     if (wanted === path) location.assign(path);
   }
 }
+
+// On the way, turning back is quick. Anywhere else, one trip follows the other.
 let landing: Promise<void> | undefined;
+async function travel(to: number, path: string, animate: boolean): Promise<void> {
+  if (trip) {
+    trip.back = to === trip.from;
+    await landing;
+    if (wanted !== path) return;
+  }
+  if (to !== current) await (landing = fly(to, animate));
+}
 
 // The title, language and links in the header, for what is on the screen.
-function describe(element: HTMLElement, place: number) {
+function describe(element: HTMLElement) {
   const { titleEn, titleFi, lang, hrefEn, hrefFi } = element.dataset;
   const title = find("title");
   const named = (value: string) => (value.includes("Juha Ala-Rantala") ? value : `${value} - Ala-Ranta.la`);
   title.setAttribute("data-title-en", named(titleEn!));
   title.setAttribute("data-title-fi", named(titleFi!));
   find<HTMLLinkElement>('link[rel="canonical"]').href = new URL(wanted, find<HTMLLinkElement>('link[rel="canonical"]').href).href;
-  for (const link of all<HTMLAnchorElement>(".brand, .site-nav a", header)) {
-    if (link.getAttribute("href") === places[place].path) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+  const brand = find<HTMLAnchorElement>(".brand", header);
+  if (wanted === "/") brand.setAttribute("aria-current", "page");
+  else brand.removeAttribute("aria-current");
   for (const link of all<HTMLAnchorElement>("[data-language-choice]", header)) {
     const other = link.dataset.languageChoice === "en" ? hrefEn : hrefFi;
     link.href = other ?? `${wanted}?lang=${link.dataset.languageChoice}`;
@@ -477,7 +656,12 @@ let pushed = 0;
 let spent = false;
 
 addEventListener("wheel", (event) => {
-  if (event.ctrlKey || opened) return;
+  if (event.ctrlKey) return;
+  if (opened) {
+    // Next to the page is still part of the page.
+    if (!opened.view.contains(event.target as Node)) opened.view.scrollTop += event.deltaY;
+    return;
+  }
   const now = performance.now();
   // One gesture makes one move, however long a trackpad keeps coasting.
   if (now - lastWheel > 160 || (spent && now - lastMove > 1300)) {
@@ -510,11 +694,11 @@ addEventListener("touchend", ({ changedTouches }) => {
 
 const directions: Record<string, Point> = { ArrowDown: { x: 0, y: 1 }, ArrowUp: { x: 0, y: -1 }, ArrowRight: { x: 1, y: 0 }, ArrowLeft: { x: -1, y: 0 } };
 
-// The closest item in a direction, or the first one when none is chosen yet.
+// The closest item in a direction, or the first one of the content when none is chosen yet.
 function neighbour({ x, y }: Point) {
   const items = all("[data-item]", places[current].element);
   const active = document.activeElement as HTMLElement;
-  if (!items.includes(active)) return x + y > 0 ? items[0] : undefined;
+  if (!items.includes(active)) return x + y > 0 ? items.find((item) => !current || item.closest(".pane")) : undefined;
   const centre = (element: Element) => {
     const { left, top, width, height } = element.getBoundingClientRect();
     return { x: left + width / 2, y: top + height / 2 };
@@ -551,13 +735,32 @@ addEventListener("keydown", (event) => {
 
 /* ---------- Pointing at things ---------- */
 
-const light = (link: HTMLElement, nodes: () => Element[]) => {
-  const set = (on: boolean) => nodes().forEach((node) => node.classList.toggle("on", on));
-  for (const type of ["pointerenter", "focus"]) link.addEventListener(type, () => set(true));
-  for (const type of ["pointerleave", "blur"]) link.addEventListener(type, () => set(false));
+const connect = (link: HTMLElement, place: number, trace: () => number) => {
+  const set = (on: boolean) => {
+    link.classList.toggle("on", on);
+    if (place !== current || trip || root.classList.contains("powering")) return;
+    const known = links.get(trace());
+    if (still.matches) {
+      if (on) links.set(trace(), { on, head: 1e5, age: connected, next: Infinity });
+      else links.delete(trace());
+    } else if (known) {
+      // Once cooled down, current has to come all the way again.
+      if (on && known.age > 1500) known.head = startOf(place);
+      known.on = on;
+    } else if (on) {
+      links.set(trace(), { on, head: startOf(place), age: connected, next: performance.now() + 380 });
+    }
+    run();
+  };
+  for (const [type, on] of [["pointerenter", true], ["pointerleave", false], ["blur", false]] as const) link.addEventListener(type, () => set(on));
+  link.addEventListener("focus", () => { if (link.matches(":focus-visible")) set(true); });
 };
-menu.forEach((item, i) => light(item, () => wiring.menu[i]));
-pins.forEach((pin, i) => light(pin, () => [wiring.gold[i]]));
+places.forEach(({ element }, place) => {
+  headingsOf(place).forEach((heading, row) => {
+    if (row !== place) connect(heading, place, () => cells[place].traces.indexOf(cells[place].lanes[row]));
+  });
+  all(".pin", element).forEach((pin, i) => connect(pin, place, () => cells[place].traces.indexOf(cells[place].pins[i])));
+});
 
 if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   for (const cart of all(".cart")) {
@@ -576,70 +779,115 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
 
 /* ---------- Start ---------- */
 
-let traces: Point[][] = [];
-let weight = 3;
-let lights: Awaited<ReturnType<typeof powerOn>> | undefined;
+let entrance: Animation[] = [];
 
-function redraw() {
-  wiring = draw(world, places, traces, weight);
-  wiring.chips[current].classList.add("on");
+/** The portraits land one after the other, and the last one switches the power on. */
+async function powerOn() {
+  const images = all<HTMLImageElement>("img", portraits);
+  // Browsers may never finish decoding pictures on a page that is still hidden.
+  await Promise.race([Promise.allSettled(images.map((image) => image.decode())), new Promise((resolve) => setTimeout(resolve, 300))]);
+  const drop = 620;
+  const delays = [0, 130, 70];
+  const contact = 0.7;
+  const impact = delays[1] + drop * contact;
+  root.classList.add("powering");
+  root.classList.remove("booting");
+  for (const [i, image] of images.entries()) {
+    entrance.push(image.animate([
+      { transform: "translateY(-9%) scale(1.55)", opacity: 0, easing: "cubic-bezier(.5,0,.85,.55)" },
+      { opacity: 1, offset: 0.45 },
+      { transform: "none", opacity: 1, offset: contact, easing: "ease-out" },
+      { transform: "translateY(.6%) scale(.978)", offset: 0.8, easing: "ease-in-out" },
+      { transform: "none", opacity: 1 },
+    ], { duration: drop, delay: delays[i], fill: "backwards" }));
+    // Unlit until the power comes on, then a flash that settles.
+    entrance.push(image.animate([
+      { filter: "brightness(.3) saturate(.55)" },
+      { filter: "brightness(.42) saturate(.6)", offset: impact / (impact + 900), easing: "ease-out" },
+      { filter: "brightness(1.32) saturate(1.05)", offset: (impact + 90) / (impact + 900), easing: "ease-out" },
+      { filter: "brightness(1) saturate(1)" },
+    ], { duration: impact + 900, fill: "backwards" }));
+  }
+  const { origin } = cells[0];
+  const spreading = new Wave(origin, Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)));
+  wave = { wave: spreading, start: performance.now() + impact, pace: 1, intro: true, heads: new Map() };
+  run();
+  addEventListener("keydown", endEntrance, { once: true });
+  setTimeout(() => lightsUp(), impact + Wave.travel);
 }
 
-function settle() {
-  const land = trip?.land;
-  endRehearsal();
-  endTrip();
-  rest();
-  land?.();
+/** The board is lit. Everything else gets ready out of sight. */
+function lightsUp() {
+  root.classList.remove("powering", "booting");
+  entrance = [];
+  nextSent = Math.min(nextSent, performance.now() + 700);
+  if (still.matches) nextSent = Infinity;
+  run();
+  const cold = places.filter(({ element }) => !element.classList.contains("warm"));
+  const warm = () => {
+    if (trip || revealing) return void setTimeout(warm, 200);
+    cold.shift()?.element.classList.add("warm");
+    if (cold.length) setTimeout(warm, 90);
+  };
+  setTimeout(warm, 60);
+}
+
+function endEntrance() {
+  if (!wave?.intro) return;
+  wave = undefined;
+  for (const animation of entrance) animation.cancel();
+  lightsUp();
+}
+
+// The first time, everything is measured at once. After that only when something moves.
+let measured = "";
+function measure() {
+  const now = [stage.clientWidth, stage.clientHeight, devicePixelRatio, language(), ...all(".pane").map((pane) => pane.offsetHeight)].join();
+  if (now === measured) return;
+  const first = !measured;
+  measured = now;
+  if (!first) {
+    endEntrance();
+    endTrip();
+    revealed();
+  }
+  root.style.setProperty("--bar", `${header.offsetHeight}px`);
+  rebuild();
 }
 
 current = placeOf(location.pathname);
 wanted = location.pathname;
 const direct = document.querySelector<HTMLElement>(".view");
-const arriving = root.classList.contains("booting");
 places.forEach(({ element }, i) => {
-  element.inert = i !== current || Boolean(direct);
   element.classList.toggle("here", i === current);
+  // Home is where the light comes from.
+  if (i && !still.matches && scene) element.classList.add("unseen");
 });
+fields[current].classList.add("on");
 if (direct) {
   keep(wanted, direct);
   opened = { path: wanted, view: direct };
   itemOf(wanted)?.classList.add("in", "away");
+  paneOf(current)!.inert = true;
+  places[current].element.classList.remove("unseen");
+}
+measure();
+settleAt(current);
+const booting = root.classList.contains("booting") && !still.matches && Boolean(scene);
+if (booting && !current) await powerOn();
+else {
+  lightsUp();
+  if (!direct) reveal();
 }
 
-const measureHeader = () => root.style.setProperty("--bar", `${header.offsetHeight}px`);
-// Before the intro, which ends early if the first screen changes size.
-measureHeader();
-lights = await powerOn({
-  settle() {
-    settle();
-    measureHeader();
-    const density = Math.min(devicePixelRatio, 1.5);
-    for (const { canvas } of [comet, under]) {
-      canvas.width = Math.round(canvas.clientWidth * density);
-      canvas.height = Math.round(canvas.clientHeight * density);
-    }
-  },
-  drawn(next, width) {
-    [traces, weight] = [next, width];
-    redraw();
-  },
+new ResizeObserver(measure).observe(stage);
+for (const pane of all(".pane")) new ResizeObserver(measure).observe(pane);
+// Words change length with the language, and their traces with them.
+new MutationObserver(measure).observe(root, { attributeFilter: ["lang"] });
+still.addEventListener("change", () => {
+  endEntrance();
+  endTrip();
+  nextSent = still.matches ? Infinity : performance.now() + 1000;
+  run();
 });
-lights.wake(!current);
-lights.settled.then(() => {
-  if (arriving && current) reveal();
-  setTimeout(rehearse, current ? 2400 : 200);
-});
-// Words change length with the language, and what is next to them moves.
-let drawnFor = language();
-new MutationObserver(() => {
-  if (language() === drawnFor) return;
-  drawnFor = language();
-  settle();
-  redraw();
-}).observe(root, { attributeFilter: ["lang"] });
-new ResizeObserver(() => {
-  if (!wiring) return;
-  settle();
-  redraw();
-}).observe(find(".place .content .bays"));
+addEventListener("scroll", () => { if (layouts[current].stacked) run(); }, { passive: true, capture: true });
