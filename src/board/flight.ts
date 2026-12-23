@@ -55,7 +55,7 @@ export class Flight {
     }
     let at = places;
     let pace = [places, ...steps.map((step) => (at -= step[at]))].reverse().map((place) => (place * this.length) / places);
-    for (let round = 0; round < 4; round++) pace = pace.map((length, n, all) => (n && n < moments ? (all[n - 1] + length * 2 + all[n + 1]) / 4 : length));
+    for (let round = 0; round < 8; round++) pace = pace.map((length, n, all) => (n && n < moments ? (all[n - 1] + length * 2 + all[n + 1]) / 4 : length));
     this.pace = pace;
   }
 
