@@ -269,7 +269,7 @@ const flow = { speed: 0.42, every: 1900 };
 const cooled = (time: number) => (2.4 * time * time) / (time + 420);
 const asleep = new Wave({ x: 0, y: 0 }, 1);
 // What the traces start behind doesn't need to be waited for.
-const startOf = (station: Station) => (station === home ? portraits.offsetWidth * 0.35 : 0);
+const startOf = ({ points }: Trace) => (current === home ? Math.max(0, portraits.offsetWidth * 0.35 - lengthOf([home.cell!.origin, points[0]])) : 0);
 const flash = (age: number, time: number) => (age < 0 ? 0 : Math.max(0, 1 - age / time) ** 2);
 
 /** Light in the letters of a word, this far from its left. */
@@ -279,13 +279,13 @@ function shine(element: HTMLElement | undefined, x: number, strength = 1) {
 }
 const dull = (element?: HTMLElement) => ["--pulse", "--glow"].forEach((name) => element?.style.removeProperty(name));
 
-const charge = (now: number, speed: number, strength = 0.7, oldest = coolTime): Charge => ({ started: now - startOf(current) / speed, speed, strength, oldest });
+const charge = (trace: Trace, now: number, speed: number, strength = 0.7, oldest = coolTime): Charge => ({ started: now - startOf(trace) / speed, speed, strength, oldest });
 /** Someone points at something: light comes in, and more follows for as long as they do. */
 function energize(trace: Trace, element: HTMLElement) {
   const now = performance.now();
   const known = links.get(trace);
   if (known?.on) return;
-  links.set(trace, { tone: toneOf(element), element, on: true, charges: [...(known?.charges ?? []), charge(now, rush, 0.7, connected)], next: now + flow.every });
+  links.set(trace, { tone: toneOf(element), element, on: true, charges: [...(known?.charges ?? []), charge(trace, now, rush, 0.7, connected)], next: now + flow.every });
 }
 function release(trace: Trace) {
   const link = links.get(trace);
@@ -410,7 +410,7 @@ function draw(now: number) {
     const length = lengthOf(points);
     if (link.on && !trip && now > link.next) {
       link.next = now + flow.every;
-      link.charges.push(charge(now, flow.speed));
+      link.charges.push(charge(trace, now, flow.speed));
     }
     // On the way it lights the ring beside the name that it comes from, those around a word, and the via at its end.
     const stops = [...(trace.starts ? [0] : []), ...(pads ? pads.slice(trace.open ? 1 : 0) : via ? [length] : [])];

@@ -23,7 +23,7 @@ export type Trace = {
   pads?: [number, number];
   /** It starts at that word, so nothing comes in on the other side of it. */
   open?: boolean;
-  /** It comes out of the ring next to the name of its board. */
+  /** It comes out of a ring, such as the one next to the name of its board. */
   starts?: boolean;
   /** Leads to nothing on the board. */
   loose?: boolean;
@@ -194,7 +194,16 @@ function spread(side: number, height: number, direction: number): Pattern {
   });
 }
 
-function burst({ width, height, band, pitch, lanes, stacked }: Front, origin: Point): Trace[] {
+/** Behind the portraits the lanes of each side turn into those of the next one, as far apart as everywhere else.
+ * This is half of such a corner: how far along its side it begins and ends, and how far from the middle of that side. */
+function fold(lane: number, { pitch, lanes }: Front): [number, number][] {
+  const away = Math.abs(lane);
+  const cut = pitch + Math.max(0, lanes * pitch * 3 - away) * (2 - Math.SQRT2);
+  return [[away + cut / 2, Math.sign(lane) * (away + cut / 2)], [away + cut, lane]];
+}
+
+function burst(front: Front, origin: Point): Trace[] {
+  const { width, height, band, pitch, lanes, rows, stacked } = front;
   const half = (lanes - 1) / 2;
   const traces: Trace[] = [];
   const down = [1, -1].map((dx) => spread((dx > 0 ? width - origin.x : origin.x) / band, (height - origin.y) / band, dx));
@@ -209,10 +218,20 @@ function burst({ width, height, band, pitch, lanes, stacked }: Front, origin: Po
       for (let lane = 0; lane < lanes; lane++) {
         const offset = (lane + 0.5) * pitch;
         let v = group * pitch * lanes + offset;
-        const points = [origin];
-        const lineTo = (u: number) => points.push({ x: origin.x + dx * (vertical ? v : u), y: origin.y + dy * (vertical ? u : v) });
-        // Finish fanning out behind the shoulders so the exposed runs stay parallel.
-        lineTo(1.5 * band + v / 2);
+        const points: Point[] = [];
+        const lineTo = (u: number, aside = v) => points.push({ x: origin.x + dx * (vertical ? aside : u), y: origin.y + dy * (vertical ? u : aside) });
+        const common = { bundle: sector * 3 + group, delay: (lane * 3 + group * 2 + sector) % 5 };
+        // With nothing below, those on both sides are the same lines.
+        if (stacked && dy > 0) {
+          lineTo(0);
+          if (dx > 0) {
+            // The headings have the first of these, and turn down in front of the rest.
+            if (group * lanes + lane < rows.length) continue;
+            lineTo((3.4 + noise(group * 5 + lane) * 2) * band);
+            traces.push({ points, via: true, ...common });
+            continue;
+          }
+        } else for (const [u, aside] of fold(v, front)) lineTo(u, aside);
         for (const [at, shift] of bends) {
           const stagger = bottom ? 0 : (dx * 0.26 + dy * 0.13) * (group === 2 ? 0.5 : 1);
           // Offset the corner by tan(22.5°) to keep the gap constant at 45°.
@@ -227,7 +246,7 @@ function burst({ width, height, band, pitch, lanes, stacked }: Front, origin: Po
         const depth = Math.min(lane, lanes - 1 - lane);
         const scatter = noise(sector * 15 + group * 5 + lane);
         const cut = (bottom ? 9 + depth * 22 + scatter * 34 : 6 + depth * 4.5 + scatter * 4.5) * band;
-        traces.push({ ...finish(points, depth < half ? cut : Infinity, width, height, band), bundle: sector * 3 + group, delay: (lane * 3 + group * 2 + sector) % 5 });
+        traces.push({ ...finish(points, depth < half ? cut : Infinity, width, height, band), ...common });
       }
     }
   }
@@ -278,14 +297,15 @@ function bend(leads: Lead[], pitch: number, start: number, apart = false) {
 const past = 8;
 
 // The headings are to the left of the portraits.
-function headings({ width, height, band, pitch, lanes, rows, below }: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
+function headings(front: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
+  const { width, height, band, pitch, lanes, rows, below } = front;
   const middle = (row: Box) => (row.top + row.bottom) / 2;
   const leads: Lead[] = [];
   const start = 3.9 * band;
   // A solid bus behind the portraits, as wide as what they cover.
   const sizes = rows.map((_, i) => (i ? lanes - 1 : 3) - (lanes > 5 && i ? 1 : 0));
   const total = sizes.reduce((sum, size) => sum + size, lanes * 2);
-  let at = -total / 2;
+  let at = -Math.ceil(total / 2);
   const next = (size: number) => {
     at += size;
     return origin.y + (at - size / 2) * pitch;
@@ -305,9 +325,15 @@ function headings({ width, height, band, pitch, lanes, rows, below }: Front, ori
   const traces: Trace[] = [];
   const bent = bend(leads, pitch, start);
   bent.forEach(({ lead, lane, bus, target, bends, end }, n) => {
-    const points = [origin, { x: origin.x - 1.5 * band - Math.abs(bus - origin.y) / 2, y: bus }];
+    const place = (Math.floor((lead.bus - origin.y) / pitch - (lead.lanes - 1) / 2 + lane) + 0.5) * pitch;
+    const [turn, out] = fold(place, front);
+    // There are more of them here than on the next sides: the outermost begin in a via.
+    const starts = Math.abs(place) > lanes * 3 * pitch;
+    const points = starts
+      ? [{ x: origin.x - Math.min(Math.abs(place) + pitch, start - 0.3 * band), y: bus }]
+      : [{ x: origin.x - turn[0], y: origin.y + turn[1] }, { x: origin.x - out[0], y: bus }];
     for (const [u, y] of bends) points.push({ x: origin.x - u, y });
-    const common = { bundle: 100 + leads.indexOf(lead), delay: (lane * 3 + leads.indexOf(lead) * 2) % 5 };
+    const common = { bundle: 100 + leads.indexOf(lead), delay: (lane * 3 + leads.indexOf(lead) * 2) % 5, starts };
     const scatter = noise(n * 7 + 2);
     const depth = Math.min(lane, lead.lanes - 1 - lane);
 
@@ -365,16 +391,16 @@ function headings({ width, height, band, pitch, lanes, rows, below }: Front, ori
 }
 
 // The headings are below the portraits: their lanes run along the right edge.
-function sidelanes({ width, height, pitch, rows, core }: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
+function sidelanes({ width, height, pitch, rows }: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
   const step = Math.max(5, pitch);
   // On the left of the words there is room for one trace that they share.
   const rail = rows[1].left * 0.2;
   const through = rows.map((word, row): Trace => {
     const y = (word.top + word.bottom) / 2;
     const x = width - 13 - (rows.length - 1 - row) * step;
-    const under = core.bottom - 26 - row * step;
+    const under = origin.y + (rows.length - row - 0.5) * pitch;
     const { gap, way } = pass(word);
-    const points = [...wire([origin, { x: origin.x + (x - origin.x) * 0.5, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: rail, y }, { x: rail, y: height + past }], 6) : [way[1], { x: -past, y }])];
+    const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: rail, y }, { x: rail, y: height + past }], 6) : [way[1], { x: -past, y }])];
     return { points, via: false, bundle: 100 + row, delay: row % 5, gap, pads: row ? padsOf(points, gap) : undefined };
   });
   return { traces: through.slice(), through };
