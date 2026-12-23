@@ -65,20 +65,18 @@ export type Front = {
   below: number;
 };
 
-/** Any other board, with the headings on the left. */
+/** Any other board, with the headings on the left, or above it on a small screen. */
 export type Board = {
   width: number;
   height: number;
   /** Of the screen, which may show only a part of it. */
   view: number;
   pitch: number;
-  /** The headings are above everything else instead of next to it. */
-  stacked: boolean;
   title: Box;
   /** Which way each of the headings leads: up or down. */
   ways: (-1 | 1)[];
-  /** What can be pointed at: headings first, ways out in gold contacts, parts of the board, or text that is printed on it. Some have a board of their own on the right. */
-  links: { box: Box; kind: "word" | "way" | "part" | "button" | "text"; /** The part next to its name. */ mark?: Box; opens: boolean }[];
+  /** What can be pointed at: headings first, ways out in gold contacts, parts of the board, or text that is printed on it. Some have a board of their own on the right. Those that are hidden have no trace. */
+  links: { box: Box; kind: "word" | "way" | "part" | "button" | "text" | "hidden"; /** The part next to its name. */ mark?: Box; opens: boolean }[];
   /** Traces go around all of these. */
   solids: Box[];
   /** What else is on the board. */
@@ -86,6 +84,8 @@ export type Board = {
   /** The display that all parts are wired to. */
   dock?: Box;
   monitor?: Box;
+  /** Where the pages of a small screen are turned. */
+  pager?: Box;
   /** The board ends here. */
   brink?: number;
   wire: [number, number, number];
@@ -265,7 +265,7 @@ function finish(points: Point[], length: number, width: number, height: number, 
 /** The most room between a word and its pads. */
 const widest = 26;
 /** From the right of a word to the left of it. */
-function pass(word: Box): { gap: Gap; way: Point[] } {
+export function pass(word: Box): { gap: Gap; way: Point[] } {
   const y = (word.top + word.bottom) / 2;
   const out = Math.max(13, Math.min((word.bottom - word.top) * 0.4, widest, word.left / 2));
   const [left, right] = [word.left - out, word.right + out];
@@ -294,7 +294,7 @@ function bend(leads: Lead[], pitch: number, start: number, apart = false) {
 }
 
 /** Off the screen, by as much as light glows. */
-const past = 8;
+export const past = 8;
 
 // The headings are to the left of the portraits.
 function headings(front: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
@@ -393,14 +393,15 @@ function headings(front: Front, origin: Point): { traces: Trace[]; through: Trac
 // The headings are below the portraits: their lanes run along the right edge.
 function sidelanes({ width, height, pitch, rows }: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
   const step = Math.max(5, pitch);
-  // On the left of the words there is room for one trace that they share.
-  const rail = rows[1].left * 0.2;
+  // On the left of the words each goes down next to the others.
+  const edge = pass(rows[1]).gap.left - 8;
+  const apart = Math.min(8, (edge - 5) / (rows.length - 2));
   const through = rows.map((word, row): Trace => {
     const y = (word.top + word.bottom) / 2;
     const x = width - 13 - (rows.length - 1 - row) * step;
     const under = origin.y + (rows.length - row - 0.5) * pitch;
     const { gap, way } = pass(word);
-    const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: rail, y }, { x: rail, y: height + past }], 6) : [way[1], { x: -past, y }])];
+    const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: edge - (rows.length - 1 - row) * apart, y }, { x: edge - (rows.length - 1 - row) * apart, y: height + past }], 6) : [way[1], { x: -past, y }])];
     return { points, via: false, bundle: 100 + row, delay: row % 5, gap, pads: row ? padsOf(points, gap) : undefined };
   });
   return { traces: through.slice(), through };
@@ -444,9 +445,33 @@ export function routeFront(front: Front): Cell {
 
 /* ---------- The other boards ---------- */
 
-const center = ({ left, top, right, bottom }: Box) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });
+export const center = ({ left, top, right, bottom }: Box) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });
 
-export function routeBoard({ width, height, view, pitch, stacked, title, ways, links, solids, plan, dock, monitor, brink, wire: color }: Board): Cell {
+/** Through a word, and up or down next to it. */
+export const turned = (way: Point[], x: number, toward: -1 | 1, height: number, cut: number) =>
+  [way[0], ...wire([way[1], { x, y: way[1].y }, { x, y: toward < 0 ? -past : height + past }], cut)];
+
+/** Adds the lines through the name, and those that fill the rest of the board. */
+export function dress({ width, height, view, plan, solids, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number): Cell {
+  const { right, left, y } = name.gap;
+  let bundle = traces.length;
+  const titles: Cell["titles"] = {};
+  const names = ([["top", -1], ["bottom", 1]] as const).map(([side, toward]): Trace => {
+    const points = turned(name.way, rail, toward, height, cut);
+    return (titles[side] = linked
+      ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
+      : { points, via: false, bundle: bundle++, delay: 0, gap: { ...name.gap, right: right + 20 }, pads: [0, right - left], open: true });
+  });
+  // The others keep off all of that.
+  for (const solid of solids) grid.block(solid, 40);
+  for (const { points } of [...traces, ...names]) grid.occupy(points, 1, 4);
+  strays(grid, width, height, view, plan, (points, group, via) => traces.push({ points, via, bundle: group, delay: ++bundle % 5, loose: true }));
+  traces.push(...names);
+  return { traces, titles, lanes, exits, origin: { x: right, y }, shade: () => [r, g, b, 0.34], calm: () => 1 };
+}
+
+export function routeBoard(board: Board): Cell {
+  const { width, height, pitch, title, ways, links, solids, dock, monitor, brink } = board;
   const size = pitch;
   const grid = new Grid({ left: -size * 3, top: -size * 3, right: width + size * 3, bottom: height + size * 3 }, size);
   const far = width + past;
@@ -472,13 +497,11 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, l
   const beside = title.left - Math.min(widest, title.left / 2) - 20;
   const turns = ways.map((way, i) => ways.filter((other, n) => other === way && (way < 0 ? n < i : n > i)).length);
   const apart = clamp((beside - 14) / (Math.max(0, ...turns) + 1), 0, size * 1.6);
-  const shared = stacked || apart < 6;
-  const rail = shared ? (stacked ? Math.max(5, title.left * 0.18) : Math.max(20, beside - 34)) : beside - (Math.max(...turns) + 1) * apart;
+  const shared = apart < 6;
+  const rail = shared ? Math.max(20, beside - 34) : beside - (Math.max(...turns) + 1) * apart;
   const cut = Math.min(16, (beside + 20 - rail) * 0.6);
-  const off = { [-1]: -past, 1: height + past };
-  const turned = (way: Point[], x: number, toward: -1 | 1) => [way[0], ...wire([way[1], { x, y: way[1].y }, { x, y: off[toward] }], cut)];
   const lanes: Cell["lanes"] = words.map(({ gap, way }, i) =>
-    add(turned(way, shared ? rail : beside - turns[i] * apart, ways[i]), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
+    add(turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
 
   // Only the name of the board goes on to what is there, if that can be pointed at.
   const { right, y } = name.gap;
@@ -489,26 +512,9 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, l
   // Traces end in a via beside text, and go up to the legs of a part.
   const facing = (box: Box, text = false): Port => ({ x: box.left - (text ? 15 : 0), y: center(box).y, way: east });
   const below = ({ left, right, bottom }: Box): Port => ({ x: left + Math.min(26, (right - left) / 2), y: bottom, way: north });
-  const stops = links.filter(({ kind }) => kind === "text").map(({ box }) => facing(box, true)).sort((a, b) => a.y - b.y);
-  /** A line with corners at these points, that goes through the vias on its way down or up. */
-  const threaded = (corners: Point[]) => wire(corners, 9).flatMap(({ x, y }, i, points): Point[] => {
-    const before = points[i - 1];
-    if (!i || Math.abs(before.x - x) > 0.01) return [{ x, y }];
-    const between = stops.filter((stop) => Math.abs(stop.x - x) < 0.01 && (stop.y - before.y) * (stop.y - y) < 0 && Math.abs(stop.y - y) > 1);
-    return [...(y > before.y ? between : between.reverse()).map((stop) => ({ x, y: stop.y })), { x, y }];
-  });
-  // Below each other, one line goes around the headings and down beside everything else.
-  const side = title.left - 15;
-  const under = Math.max(title.bottom, ...links.slice(0, words.length).map(({ box }) => box.bottom)) + 12;
-  const trunk = Math.max(right, ...words.map(({ gap }) => gap.right));
-  const beneath = (port: Port) => {
-    const around = [start, { x: trunk, y }, { x: trunk, y: under }, { x: side, y: under }];
-    return threaded(port.way === north ? [...around, { x: side, y: port.y + 13 }, { x: port.x, y: port.y + 13 }, port] : [...around, { x: side, y: port.y }, port]);
-  };
   const plain = (points: Point[]) => points.map(({ x, y }) => ({ x, y }));
   /** Lines fan out from the name side by side, and all end in a level run. Where that gets too steep each turns up or down in a column of its own, and with even less room they share one. */
   const fan = (ports: Port[]) => ports.map((port): Point[] => {
-    if (stacked) return plain(beneath(port));
     const room = port.x - right;
     const last = port.x - clamp(room * 0.28, 16, 90);
     const rise = port.y - y;
@@ -590,10 +596,6 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, l
       points.push({ x: gap.right, y: gap.y }, { x: far, y: gap.y });
       lanes[i] = add(points, { gap, pads: padsOf(points, gap) });
       grid.occupy(points, net);
-    } else if (stacked) {
-      // What is on the left of it would be in the way.
-      const free = !links.some(({ box: other }) => other.right < box.left && Math.abs(center(other).y - center(box).y) < 8);
-      lanes[i] = add(plain(beneath(kind === "text" ? facing(box, true) : free ? facing(box) : below(box))), { via: kind === "text" });
     } else {
       const isClear = kind !== "text" && !solids.some((solid) => solid.right < box.left && solid.left > right && solid.top < center(box).y && solid.bottom > center(box).y);
       const points = isClear ? fan([facing(box)])[0] : grid.route(start, kind === "text" ? [facing(box, true)] : [facing(box), below(box)], net);
@@ -616,27 +618,7 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, l
 
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
 
-  const titles: Cell["titles"] = {};
-  const names = ([["top", -1], ["bottom", 1]] as const).map(([side, toward]) => [side, turned(name.way, rail, toward)] as const).map(([side, points]): Trace => (titles[side] = linked
-    ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
-    : { points, via: false, bundle: bundle++, delay: 0, gap: { ...name.gap, right: right + 20 }, pads: [0, right - name.gap.left], open: true }));
-
-  // The others keep off all of that.
-  for (const solid of solids) grid.block(solid, 40);
-  for (const { points } of [...traces, ...names]) grid.occupy(points, net, 4);
-  strays(grid, width, height, view, plan, (points, group, via) => add(points, { bundle: group, via, loose: true }));
-  traces.push(...names);
-
-  const [r, g, b] = color;
-  return {
-    traces,
-    titles,
-    lanes,
-    exits,
-    origin: { x: right, y },
-    shade: () => [r, g, b, 0.34],
-    calm: () => 1,
-  };
+  return dress(board, grid, { traces, lanes, exits }, name, rail, linked, cut);
 }
 
 /* ---------- Doors ---------- */

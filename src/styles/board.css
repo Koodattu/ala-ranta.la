@@ -10,7 +10,7 @@
 }
 
 /* The traces of the headings turn next to them. */
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 600px) and (orientation: landscape) {
   :root {
     --left: max(84px, (100vw - var(--content)) / 2);
   }
@@ -963,7 +963,7 @@ html:not(.board) .brink {
 }
 
 /* The headings above, the rest under them. */
-@media (max-width: 899px) {
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
   .content {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -1015,15 +1015,463 @@ html:not(.board) .brink {
   }
 }
 
+/* On a small screen there is one board to a screen, and longer text is turned page by page. */
+.board .pager {
+  display: none;
+}
+
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
+  .board {
+    --side: 36px;
+    --edge: 30px;
+    --foot: 58px;
+  }
+
+  /* A finger goes from board to board instead of scrolling. */
+  .board.fits .stage {
+    touch-action: pinch-zoom;
+  }
+
+  .board .place:not(.home) {
+    height: 100%;
+    min-height: 32rem;
+  }
+
+  .board .content {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    height: 100%;
+    min-height: 0;
+    padding: calc(var(--bar) + 4px) 0 var(--foot);
+  }
+
+  .board .menu-side {
+    padding: 0 var(--edge) 0 var(--side);
+  }
+
+  .board .menu-side .menu {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 46px;
+  }
+
+  .board .menu-side li:not([class]) {
+    display: none;
+  }
+
+  .board .menu-side .menu a {
+    padding: 10px 0;
+    font-size: 1.05rem;
+    white-space: nowrap;
+  }
+
+  .board .menu-side .now {
+    flex: 0 0 100%;
+  }
+
+  .board .menu-side .menu .title {
+    width: fit-content;
+    max-width: calc(100% - 12px);
+    padding: 8px 0;
+    font-size: clamp(2rem, 9.6vw, 3rem);
+  }
+
+  .board .detail .menu-side .menu .title {
+    font-size: clamp(1.5rem, 6.6vw, 2.2rem);
+  }
+
+  .board .menu-side .next {
+    position: absolute;
+    bottom: 10px;
+    left: var(--side);
+  }
+
+  .board .menu-side .next a {
+    display: grid;
+    align-content: center;
+    max-width: 200px;
+    min-height: 38px;
+    padding: 0;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .board .pane {
+    container-type: normal;
+    display: grid;
+    align-self: stretch;
+    min-height: 0;
+    padding: 44px var(--edge) 6px var(--side);
+  }
+
+  /* Every page is as wide as the screen, and goes out over the edge of it. */
+  .board [data-pages] {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .board .pane[data-pages] {
+    display: block;
+    column-width: calc(100vw - var(--side) - var(--edge));
+    column-gap: calc(var(--side) + var(--edge));
+    column-fill: auto;
+    font-size: 1rem;
+    line-height: 1.55;
+    orphans: 2;
+    widows: 2;
+  }
+
+  .board [data-pages] :is(h2, h3, h4, dt) {
+    break-after: avoid;
+  }
+
+  .board [data-pages] :is(li, dl > div, .focus-card, img, pre, figure, .monitor) {
+    break-inside: avoid;
+  }
+
+  .board .pager {
+    position: absolute;
+    right: 24px;
+    bottom: 7px;
+    display: flex;
+  }
+
+  .board .content:has(.next) .pager {
+    max-width: calc(100vw - 130px);
+  }
+
+  .board .detail .content:has(.next) .pager {
+    max-width: calc(100vw - 236px);
+  }
+
+  .board .pager:empty {
+    display: none;
+  }
+
+  /* Rings on one line, each with room for a finger. */
+  .pager i {
+    position: relative;
+    display: grid;
+    flex: 0 1 26px;
+    width: 26px;
+    height: 44px;
+    place-items: center;
+  }
+
+  .pager i::before {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    right: calc(50% + 5px);
+    width: calc(100% - 10px);
+    height: 2px;
+    background: color-mix(in srgb, var(--wire) 42%, transparent);
+  }
+
+  .pager i:first-child::before {
+    display: none;
+  }
+
+  .pager i::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border: 2px solid color-mix(in oklab, var(--bg), var(--wire) 62%);
+    border-radius: 50%;
+    transition: border-color 260ms ease, background-color 260ms ease, box-shadow 260ms ease;
+  }
+
+  .pager i.on::after {
+    border-color: var(--spark);
+    background: var(--spark);
+    box-shadow: 0 0 10px var(--ember);
+  }
+
+  /* Work, studies and blog */
+  .board .modules {
+    align-content: space-evenly;
+    gap: 14px;
+  }
+
+  .board .module h3 {
+    font-size: 1.3rem;
+    line-height: 1.15;
+  }
+
+  .board .module .when {
+    margin-bottom: 0;
+  }
+
+  /* What it was about goes under both the part and its name. */
+  .board .module:has(.mark) .what {
+    display: contents;
+  }
+
+  .board .module:has(.mark) {
+    grid-template-rows: auto auto auto;
+    row-gap: 3px;
+  }
+
+  .board .module .mark {
+    grid-row: 1 / 4;
+  }
+
+  .board .module .mark ~ .what > .when + span {
+    grid-column: 1 / 3;
+    margin-top: 12px;
+  }
+
+  /* The line comes out of the part at the height of the name. */
+  .board .module .mark ~ .what > h3 {
+    margin: 5px 0 0;
+  }
+
+  .board [data-place="/work/"] .module .when + span,
+  .board .posts:has(li:nth-child(4)) h3 + span,
+  .board .blog-intro,
+  .board .contact-intro {
+    display: none;
+  }
+
+  /* Projects: the parts change in their sockets under the display. */
+  .board [data-place="/projects/"] .pane {
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: 26px 0 0;
+  }
+
+  .board .chips {
+    --rows: 4;
+
+    grid-template-rows: repeat(var(--rows), 50px);
+    grid-template-columns: none;
+    grid-auto-columns: calc(50vw - 70px);
+    grid-auto-flow: column;
+    gap: 14px 70px;
+    margin: 0;
+    padding: 54px 0 4px 45px;
+  }
+
+  .board .chips .chip {
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .board .chips .chip span {
+    display: none;
+  }
+
+  .board [data-place="/projects/"] .monitor {
+    margin: 8px 36px 0;
+  }
+
+  .board .shot.live {
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100%;
+  }
+
+  .board .shot .screen {
+    padding: 0;
+  }
+
+  .board .shot .readout {
+    padding: 9px 14px 10px;
+  }
+
+  .board .readout b {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  .board .readout :is(.meta, [data-language-copy]) {
+    display: none;
+  }
+
+  /* About */
+  .board .proof {
+    display: none;
+  }
+
+  .board .focus-card {
+    pointer-events: none;
+  }
+
+  /* Contact */
+  .board .ways {
+    align-content: space-evenly;
+    gap: 0;
+    margin-right: calc(var(--brink) - var(--edge));
+  }
+
+  .board .ways a {
+    min-height: 58px;
+    padding-left: 14px;
+  }
+
+  .board .source {
+    margin: 8px 0 0;
+  }
+
+  .board [data-place="/contact/"] .pane {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  /* Single pages: only the text turns, and the part and the buttons stay. */
+  .board .detail:has(.maker) .menu-side .now {
+    display: grid;
+    align-content: center;
+    min-height: 84px;
+    padding-right: 84px;
+  }
+
+  .board .detail:has(.maker) .menu-side .menu .title {
+    font-size: clamp(1.25rem, 5.9vw, 2.2rem);
+  }
+
+  .board .maker {
+    position: absolute;
+    top: calc(var(--bar) + 54px);
+    right: 38px;
+    width: 64px;
+  }
+
+  .board .detail .pane {
+    padding-top: 22px;
+  }
+
+  .board .detail :is(.post-column, .project-top) {
+    margin-top: 22px;
+  }
+
+  .board .lede {
+    font-size: 1.08rem;
+    line-height: 1.5;
+  }
+
+  .board .detail .pane:has(.hero-actions) {
+    padding-bottom: 70px;
+  }
+
+  .board .detail .hero-actions {
+    position: absolute;
+    bottom: 64px;
+    left: var(--side);
+    margin: 0;
+  }
+}
+
+/* The headings are on the lines that come down from the portraits, and go on next to each other. */
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
+  .board .home :is(.menu, .hero-actions) {
+    margin-left: 40px;
+  }
+
+  /* It is in the header too. */
+  .board .home .hero-actions .button:not(.button-primary) {
+    display: none;
+  }
+}
+
+@media (max-width: 599px) and (max-height: 740px), (max-width: 899px) and (max-height: 740px) and (orientation: portrait) {
+  .board .chips {
+    --rows: 3;
+  }
+
+  .board .module :is(.when, h3) + span:last-child {
+    display: none;
+  }
+
+  .board .detail .monitor .screen img {
+    aspect-ratio: 2.1;
+  }
+}
+
+@media (max-width: 599px) and (max-height: 600px) {
+  .board {
+    --foot: 50px;
+  }
+
+  .board .pane {
+    padding-top: 36px;
+  }
+
+  .board .pane[data-pages] :is(p, li, dd) {
+    font-size: 0.97rem;
+    line-height: 1.45;
+  }
+
+  .board .module:has(.mark) {
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 0 28px;
+    font-size: 0.95rem;
+  }
+
+  .board .chips {
+    gap: 10px 70px;
+    grid-template-rows: repeat(var(--rows), 46px);
+    padding-top: 48px;
+  }
+
+  .board .chips .chip {
+    font-size: 0.72rem;
+  }
+}
+
+/* A phone on its side: the headings are on the left, as on a large screen. */
+@media (min-width: 600px) and (max-width: 899px) and (orientation: landscape) {
+  .board {
+    --left: 76px;
+    --menu: 170px;
+  }
+
+  .content {
+    column-gap: 52px;
+  }
+
+  .menu-side .menu a {
+    padding: min(7px, 1.2svh) 0;
+    font-size: 1.05rem;
+  }
+
+  .menu-side .menu .title {
+    padding: min(12px, 1.6svh) 0;
+    font-size: 1.7rem;
+  }
+
+  .shot,
+  .about-top,
+  .focus-grid,
+  .approach-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .shot {
+    gap: 0;
+  }
+
+  .shot .screen {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .chips {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+
+  .module {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 36px;
+  }
+}
+
 @media (max-width: 860px) {
   .home .hero {
     row-gap: 0;
   }
 
   .home .photo-stack {
-    --card: min(26vw, 13.5svh);
+    --card: min(34vw, 15.5svh);
 
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   .home .title {
@@ -1064,7 +1512,7 @@ html:not(.board) .brink {
 
 @media (max-width: 860px) and (max-height: 720px) {
   .home .photo-stack {
-    --card: min(24vw, 10.5svh);
+    --card: min(30vw, 12svh);
 
     margin-bottom: 8px;
   }
@@ -1087,15 +1535,41 @@ html:not(.board) .brink {
   }
 }
 
-/* A phone on its side. */
-@media (max-width: 860px) and (max-height: 430px) {
+/* A phone on its side: the portraits are next to the headings. */
+@media (max-width: 1100px) and (max-height: 540px) and (orientation: landscape) {
+  .home .hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: auto;
+    margin-inline: var(--left) 20px;
+  }
+
+  .home .photo-stack {
+    --card: min(15vw, 34svh);
+
+    grid-row: auto;
+    margin: 0;
+  }
+
   .home .title {
-    margin-bottom: 2px;
-    font-size: 8svh;
+    margin-bottom: 4px;
+    font-size: min(9.5svh, 4.8vw);
+  }
+
+  .home .hero-statement {
+    font-size: 0.95rem;
+  }
+
+  .home .menu {
+    margin-top: 6px;
   }
 
   .home .menu a {
-    padding: 0;
+    padding: 0.4svh 0;
+    font-size: 5.6svh;
+  }
+
+  .home :is(.hero-intro, .hero-actions) {
+    display: none;
   }
 }
 

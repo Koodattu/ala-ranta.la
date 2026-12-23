@@ -6,6 +6,7 @@ import { besides, corner, gapFor, join, type Shore } from "./land";
 import { load } from "./pages";
 import { planOf } from "./plans";
 import { after, door, lengthOf, opposite, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
+import { routeSmall } from "./small";
 import { blend, coolTime, createScene, glowOf, lineWeight, pointAt, pointOnCircle, Wave, type Color, type Mesh, type Pose, type Tone } from "./scene";
 
 const root = document.documentElement;
@@ -19,7 +20,7 @@ const header = find(".site-header");
 const portraits = find(".photo-stack");
 const introduction = find(".hero-copy");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const wide = matchMedia("(min-width: 900px)");
+const wide = matchMedia("(min-width: 900px), (min-width: 600px) and (orientation: landscape)");
 
 /* ---------- The map ---------- */
 
@@ -36,6 +37,9 @@ type Station = {
   title: HTMLElement;
   /** Everything on it that leads somewhere, with a trace of its own. */
   links: HTMLElement[];
+  /** What is turned page by page on a small screen, and the rings for that. */
+  pages: HTMLElement | null;
+  pager: HTMLElement | null;
   /** Where it was scrolled to. */
   scroll: number;
   /** The side that light came in from. */
@@ -77,6 +81,7 @@ function settle(element: HTMLElement): Station {
   const station: Station = {
     path, element, ground, spot: { x, y }, parent,
     tone: toneOf(element), title: find(".title", element), links: all("[data-item]", element),
+    pages: element.querySelector("[data-pages]"), pager: element.querySelector(".pager"),
     scroll: 0, side: "top", height: 0, words: [],
   };
   stations.set(path, station);
@@ -125,6 +130,7 @@ function ready(station: Station) {
   if (station.cell && station.height === Math.max(height, station.element.offsetHeight)) return station.cell;
   forget(station);
   const { element, title, links } = station;
+  paginate(station);
   const from = element.getBoundingClientRect();
   const placed = ({ left, top, right, bottom }: DOMRect): Box => ({ left: left - from.left, top: top - from.top, right: right - from.left, bottom: bottom - from.top });
   const boxOf = (part: Element) => placed(part.getBoundingClientRect());
@@ -150,15 +156,21 @@ function ready(station: Station) {
     station.ground.style.setProperty("--size", `${portraits.offsetWidth * 1.08}px ${portraits.offsetWidth * 0.57}px`);
   } else {
     const [monitor, dock, brink] = [".chips", "[data-dock]", ".brink"].map((part) => element.querySelector(part));
+    const isHidden = (link: HTMLElement) => !link.getClientRects().length || (!wide.matches && link.matches(".focus-card"));
+    // Parts on the other pages come to the same place.
+    const turned = ({ left, right, ...box }: Box): Box => {
+      const by = Math.floor(left / width) * width;
+      return { ...box, left: left - by, right: right - by };
+    };
     const board: Board = {
-      width, height: station.height, view: height, pitch: pitchOn(), stacked: !wide.matches,
+      width, height: station.height, view: height, pitch: pitchOn(),
       title: station.words[0],
       ways: links.filter((link) => link.closest(".menu")).map((link) => sideOf(station, link)),
       links: links.map((link, i) => {
-        const box = station.words[i + 1];
+        const box = station.pages?.contains(link) ? turned(station.words[i + 1]) : station.words[i + 1];
         const mark = link.querySelector(".mark");
         const opens = link instanceof HTMLAnchorElement && link.origin === location.origin && link.pathname.startsWith(station.path) && !station.parent;
-        return { box, mark: mark ? boxOf(mark) : undefined, opens, kind: link.closest(".menu") ? "word" : "way" in link.dataset ? "way" : link.matches(".button") ? "button" : mark || link.matches(".chip, .proof a") ? "part" : "text" };
+        return { box, mark: mark ? boxOf(mark) : undefined, opens, kind: isHidden(link) ? "hidden" : link.closest(".menu") ? "word" : "way" in link.dataset ? "way" : link.matches(".button") ? "button" : mark || link.matches(".chip, .proof a") ? "part" : "text" };
       }),
       // The header lies on top of every board.
       solids: [...header.children].map((part): Box => spanOf(part)).concat(all("[data-solid]", element).filter((part) => part.offsetHeight).map((part) => {
@@ -169,10 +181,11 @@ function ready(station: Station) {
       plan: planOf(station.path),
       monitor: monitor ? boxOf(find(".monitor", element)) : undefined,
       dock: dock ? boxOf(dock) : undefined,
+      pager: station.pager?.childElementCount ? boxOf(station.pager) : undefined,
       brink: brink ? boxOf(brink).left : undefined,
       wire: station.tone.wire,
     };
-    station.cell = routeBoard(board);
+    station.cell = (wide.matches ? routeBoard : routeSmall)(board);
   }
   const { traces, shade, calm } = station.cell;
   station.mesh = scene?.mesh(traces, shade, calm, station === home ? pitch : pitchOn());
@@ -218,8 +231,49 @@ function rebuild() {
   stations.forEach(forget);
   ready(current);
   under.style.height = `${current.height}px`;
+  root.classList.toggle("fits", !wide.matches && current.height <= height);
   draw(performance.now());
 }
+
+/* ---------- Pages ---------- */
+
+let display = 0;
+
+/** What doesn't fit on a small screen is turned like the pages of a book. */
+const pagesOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollWidth / pages.clientWidth) : 1);
+const pageOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollLeft / pages.clientWidth) : 0);
+
+/** A ring for each page. */
+function paginate(station: Station) {
+  const { pages, pager } = station;
+  if (!pages || !pager) return;
+  const count = pagesOf(station);
+  pager.replaceChildren(...Array.from({ length: count > 1 ? count : 0 }, (_, i) => {
+    const ring = document.createElement("i");
+    ring.addEventListener("click", () => turn(station, i));
+    // What the display shows first on each page is there in time.
+    const first = pages.matches(".chips") && all(".chip", pages).find((chip) => pageWith(station, chip) === i);
+    if (first) find<HTMLImageElement>(`.shot[href="${first.getAttribute("href")}"] img`, station.element).loading = "eager";
+    return ring;
+  }));
+  turn(station, count > 1 ? pageOf(station) : 0, false);
+}
+
+function turn(station: Station, page: number, animate = true) {
+  const { pages, pager, element } = station;
+  if (!pages || !pager) return;
+  clearTimeout(display);
+  const to = clampTo(page, 0, Math.max(0, pagesOf(station) - 1));
+  pages.scrollTo({ left: to * pages.clientWidth, behavior: animate && !still.matches ? "smooth" : "instant" });
+  [...pager.children].forEach((ring, i) => ring.classList.toggle("on", i === to));
+  // The display shows something of what is under it.
+  if (animate && pages.matches(".chips")) tune(element, all(".chip", pages).find((chip) => pageWith(station, chip) === to)!.getAttribute("href"));
+}
+/** The page that something is on. */
+const pageWith = ({ pages }: Station, part: Element) => Math.floor((part.getBoundingClientRect().left - pages!.getBoundingClientRect().left + pages!.scrollLeft) / pages!.clientWidth);
+document.addEventListener("focusin", ({ target }) => {
+  if (pagesOf(current) > 1 && current.pages!.contains(target as Node)) turn(current, pageWith(current, target as Element), false);
+});
 
 /* ---------- Light ---------- */
 
@@ -630,6 +684,9 @@ function fly(to: Station, animate: boolean) {
     }
 
     const [a, b] = [ready(from), ready(to)];
+    // At its beginning, or where what comes back was opened.
+    const opened = to.links[linkTo(to, from.path)];
+    turn(to, opened && to.pages?.contains(opened) ? pageWith(to, opened) : 0, false);
     // Back from a board is the same way as to it.
     const [opens, closes] = [opensFrom(from, to), opensFrom(to, from)];
     const side = opens ? "right" : closes ? "top" : wayTo(from, to);
@@ -757,6 +814,7 @@ function ground(station: Station, down: number, ...both: Station[]) {
     ground.classList.toggle("on", ground === station.ground);
   }
   under.style.height = `${station.height}px`;
+  root.classList.toggle("fits", !wide.matches && station.height <= height);
   stage.scrollTop = down;
   header.dataset.tone = station.element.dataset.tone;
 }
@@ -918,6 +976,12 @@ const step = (by: number) => {
   const next = at < 0 ? undefined : order[at + by];
   if (next) go(next.path);
 };
+/** From one page of the same kind to the next. */
+const beside = (by: number) => {
+  const words = current.links.filter((link): link is HTMLAnchorElement => link.matches(".menu a"));
+  const next = by < 0 ? words.filter((link) => sideOf(current, link) < 0).pop() : words.find((link) => sideOf(current, link) > 0);
+  if (next) go(next.pathname);
+};
 const canScroll = (by: number) => (by > 0 ? stage.scrollTop + stage.clientHeight < stage.scrollHeight - 2 : stage.scrollTop > 1);
 let lastWheel = 0;
 let lastMove = 0;
@@ -945,16 +1009,34 @@ addEventListener("wheel", (event) => {
   step(Math.sign(pushed));
 }, { passive: true });
 
-let touch: { x: number; y: number; up: boolean; down: boolean } | undefined;
+/** A finger goes on to the next board, or turns the page along with it. */
+let touch: { x: number; y: number; up: boolean; down: boolean; from: number; turns?: boolean } | undefined;
 addEventListener("touchstart", ({ touches }) => {
-  touch = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY, up: !canScroll(-1), down: !canScroll(1) } : undefined;
+  const [{ clientX: x, clientY: y }] = touches;
+  touch = touches.length === 1 && !trip ? { x, y, up: !canScroll(-1), down: !canScroll(1), from: current.pages?.scrollLeft ?? 0 } : undefined;
 }, { passive: true });
-addEventListener("touchend", ({ changedTouches }) => {
+addEventListener("touchmove", ({ touches }) => {
   if (!touch) return;
-  const x = changedTouches[0].clientX - touch.x;
-  const y = changedTouches[0].clientY - touch.y;
-  if (Math.abs(y) > 55 && Math.abs(y) > Math.abs(x) * 1.3 && (y < 0 ? touch.down : touch.up)) step(y < 0 ? 1 : -1);
+  const [x, y] = [touches[0].clientX - touch.x, touches[0].clientY - touch.y];
+  if (!touch.turns && Math.abs(y) > 44 && Math.abs(y) > Math.abs(x) * 1.3) {
+    const by = y < 0 ? 1 : -1;
+    const free = by > 0 ? touch.down : touch.up;
+    touch = undefined;
+    if (free) current.parent ? beside(by) : step(by);
+  } else if (touch.turns || (pagesOf(current) > 1 && Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.3)) {
+    touch.turns = true;
+    current.pages!.scrollLeft = touch.from - x;
+  }
 }, { passive: true });
+for (const type of ["touchend", "touchcancel"] as const) {
+  addEventListener(type, ({ changedTouches }) => {
+    if (touch?.turns) {
+      const x = changedTouches[0].clientX - touch.x;
+      turn(current, Math.round(touch.from / width) + (Math.abs(x) > 36 ? -Math.sign(x) : 0));
+    }
+    touch = undefined;
+  }, { passive: true });
+}
 
 const directions: Record<string, Point> = { ArrowDown: { x: 0, y: 1 }, ArrowUp: { x: 0, y: -1 }, ArrowRight: { x: 1, y: 0 }, ArrowLeft: { x: -1, y: 0 } };
 
@@ -1023,15 +1105,15 @@ function connectAll(station: Station) {
   });
 }
 
-let display = 0;
 /** What a part is about comes on the display, when the light from it gets there. */
 function show({ element }: Station, part: HTMLElement, after: number) {
   if (!part.matches(".chip")) return;
   const path = part.getAttribute("href");
   clearTimeout(display);
-  display = window.setTimeout(() => {
-    for (const shot of all(".shot", element)) shot.classList.toggle("live", shot.getAttribute("href") === path);
-  }, after);
+  display = window.setTimeout(() => tune(element, path), after);
+}
+function tune(element: HTMLElement, path: string | null) {
+  for (const shot of all(".shot", element)) shot.classList.toggle("live", shot.getAttribute("href") === path);
 }
 
 /* ---------- Start ---------- */

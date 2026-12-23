@@ -19,10 +19,15 @@ interface Props {
   title?: Localized;
   lang?: string;
   hrefs?: Partial<Localized>;
+  /** On a small screen its text is turned page by page. */
+  paged?: boolean;
 }
 
-const { path, tone, spot, parent, headings, level: Title = "h1", here = true, lang, hrefs } = Astro.props;
+const { path, tone, spot, parent, headings, level: Title = "h1", here = true, lang, hrefs, paged = Boolean(parent) } = Astro.props;
 const { title = headings.find((heading) => heading.path === path)!.name } = Astro.props;
+const at = headings.findIndex((heading) => heading.path === path);
+// A small screen only has room for the first one and those next to the board itself.
+const placeOf = (i: number) => (i === at ? "now" : i === 0 || i === at - 1 ? "back" : i === at + 1 ? "next" : undefined);
 ---
 
 <section
@@ -42,8 +47,8 @@ const { title = headings.find((heading) => heading.path === path)!.name } = Astr
   <div class="content">
     <nav class="menu-side" aria-label="Päänavigaatio" data-language-aria-en="Primary navigation" data-language-aria-fi="Päänavigaatio">
       <ul class="menu">
-        {headings.map((heading) => (
-          <li>
+        {headings.map((heading, i) => (
+          <li class={placeOf(i)}>
             {heading.path === path
               ? <Title class="title"><T text={heading.name} /></Title>
               : <a data-item href={heading.path}><T text={heading.name} /></a>}
@@ -51,7 +56,8 @@ const { title = headings.find((heading) => heading.path === path)!.name } = Astr
         ))}
       </ul>
     </nav>
-    <div class="pane"><slot /></div>
+    <div class="pane" data-pages={paged || undefined}><slot /></div>
+    <div class="pager" aria-hidden="true"></div>
     <slot name="edge" />
   </div>
 </section>

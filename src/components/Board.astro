@@ -114,7 +114,7 @@ const HomeTitle = at === "/" ? "h1" : "h2";
       ))}
       <span class="connector" data-dock data-solid></span>
     </div>
-    <ul class="chips">
+    <ul class="chips" data-pages>
       {parts.map(({ project, href }) => (
         <li><a class="chip" data-item data-solid href={href}><b>{project.title}</b><span>{project.year}</span></a></li>
       ))}
@@ -141,7 +141,7 @@ const HomeTitle = at === "/" ? "h1" : "h2";
     </Station>
   ))}
 
-  <Station {...station("/about/")}>
+  <Station {...station("/about/")} paged>
     <div class="about-top">
       <div data-solid>{copy.hero.lede.map((paragraph) => <p><T text={paragraph} /></p>)}</div>
       <dl class="proof" data-solid>
