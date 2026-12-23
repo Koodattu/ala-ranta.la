@@ -136,8 +136,11 @@ export function join(a: Shore, b: Shore, pitch: number): Land {
   // light on the side that it moves away from the other boards on, and early on the other side.
   const slack = gap - Math.abs(b.light.x - a.light.x);
   const early = 0.5 + Math.sign(shift) * ((a.light.x - a.view.left) / (a.view.right - a.view.left) - 0.5) * 0.9;
-  const shares = Array.from({ length: 20 }, (_, i) => (i + 0.5) / 20).sort((p, q) => Math.abs(p - early) - Math.abs(q - early));
-  const { lines } = [1, 0.75, 0.55].flatMap((tight) => shares.map((share) => lay(start + slack * share, tight)))
+  // Rather a bit tighter than with the light out of sight.
+  const { lines } = [1, 0.75, 0.55].flatMap((tight) => Array.from({ length: 20 }, (_, i) => ({ tight, share: (i + 0.5) / 20 })))
+    .map((way) => ({ ...way, off: Math.abs(way.share - early) + (1 - way.tight) * 0.2 }))
+    .sort((p, q) => p.off - q.off)
+    .map(({ share, tight }) => lay(start + slack * share, tight))
     .reduce((best, other) => (other.lack < best.lack - 0.5 ? other : best));
   return { traces: [...onward(from, ["left", "right"]), ...onward(to, ["left", "right"]), ...lines], way: lines[0].points };
 }
@@ -155,7 +158,8 @@ export function corner(a: Shore, b: Shore, pitch: number): Land {
   const [left, right] = besideOf(to.top, b.light, "x");
   const bent = (p: Point, q: Point, cut: number) => [p, { x: q.x - cut, y: p.y }, { x: q.x, y: p.y + cut }, q];
   const cutOf = (p: Point, q: Point, cut: number) => clamp(cut, 4, Math.min(q.x - edge, top - p.y) - 6);
-  const cut = cutOf(a.light, b.light, away);
+  // Those inside of the bend need to get past it before they turn down.
+  const cut = cutOf(a.light, b.light, left.length ? b.light.x - b.view.left - (left.length * 0.5 - 1) * apart : away);
   const way = bent(a.light, b.light, cut);
   traces.push({ points: way, via: false });
   let last = { p: a.light, q: b.light, cut };
