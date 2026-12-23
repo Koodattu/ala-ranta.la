@@ -1251,6 +1251,12 @@ html:not(.board) .brink {
     padding: 54px 0 4px 45px;
   }
 
+  /* So that a last page with one column is as wide as the others. */
+  .board .chips::after {
+    content: "";
+    grid-row: 1 / -1;
+  }
+
   .board .chips .chip {
     min-height: 0;
     padding-block: 0;

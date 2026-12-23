@@ -240,7 +240,12 @@ function rebuild() {
 let display = 0;
 
 /** What doesn't fit on a small screen is turned like the pages of a book. */
-const pagesOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollWidth / pages.clientWidth) : 1);
+function pagesOf(station: Station) {
+  const { pages } = station;
+  if (!pages || wide.matches) return 1;
+  const part = all(".chip", pages).pop();
+  return part ? pageWith(station, part) + 1 : Math.round(pages.scrollWidth / pages.clientWidth);
+}
 const pageOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollLeft / pages.clientWidth) : 0);
 
 /** A ring for each page. */
