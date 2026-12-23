@@ -1,6 +1,6 @@
 // Draws the traces and the light in them on the graphics card. The traces are
 // sent there once, so moving over the board costs next to nothing.
-import { behind, lengthOf, risen, type Cell, type Point, type Trace } from "./routes";
+import { lengthOf, risen, within, type Cell, type Point, type Trace } from "./routes";
 
 /** `x` and `y` are how far the camera is from the middle of the first place. */
 export type Pose = Point & { zoom: number };
@@ -85,6 +85,7 @@ uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
 uniform vec4 pulse; // head, speed, direction, oldest
 uniform vec4 pane;
+uniform vec2 span; // where a pulse can get
 uniform float hush, dim;
 uniform vec3 lamp;
 out vec4 result;
@@ -106,6 +107,7 @@ void main() {
     result = min(vec4(1.0), color * core * open * lit * (1.0 + lamp.z * exp(-dot(off, off) / 60000.0)));
     return;
   }
+  if (kind == 2 && (along < span.x || along > span.y)) discard;
   float age = kind == 1 ? ageInWave() : min((pulse.x - along) * pulse.z / pulse.y, pulse.w);
   if (age <= 0.0 || age >= ${coolTime}.0) discard;
   float glow = away / weight;
@@ -243,7 +245,10 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       const data: number[] = [];
       const indices: number[] = [];
       const ranges: [number, number][] = [];
-      const line = (points: Point[], { delay, gap, rise }: Trace, start: number, flat?: number) => {
+      const radius = pitch * 0.5;
+      const ring = ({ x, y }: Point) => Array.from({ length: 25 }, (_, i) => ({ x: x + radius * Math.cos((i / 12) * Math.PI), y: y + radius * Math.sin((i / 12) * Math.PI) }));
+      const line = (points: Point[], { delay, gap, pads, rise }: Trace, start: number, flat?: number, holes: Point[] = []) => {
+        // The lanes of the headings stand out a little, so that their pads can be seen.
         // Short pieces, so that colors can change along the way.
         const longest = gap || times ? 14 : rise ? 24 : 40;
         const path = points.flatMap((p, i) => {
@@ -268,11 +273,11 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
           const normal = { x: -(before.y + after.y) / sum, y: (before.x + after.x) / sum };
           const stretch = 1 / Math.max(0.5, normal.x * -before.y + normal.y * before.x);
           const [r, g, b, a] = shade(p);
-          const hidden = behind(p, gap) && Math.abs(after.y) < 0.1;
+          const hidden = within(p, gap) || holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < radius + 0.1);
           const shown = risen(flat ?? length, rise);
-          const alpha = hidden ? 0 : a * shown;
+          const alpha = hidden ? 0 : a * shown * (pads ? 2.2 : 1);
           const still = calm(p);
-          const at = closed ? flat : times ? times(length) : length;
+          const at = times ? times(flat ?? length) : (flat ?? length);
           for (const side of [-1, 1]) {
             data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || !still ? 0 : Math.max(0.002, still * shown), closed ? delay + 10 : delay);
           }
@@ -285,15 +290,25 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       };
       for (const trace of traces) {
         const first = indices.length;
-        const { points, via } = trace;
+        const { via, gap, pads } = trace;
+        const holes = pads && gap ? [{ x: gap.left, y: gap.y }, { x: gap.right, y: gap.y }] : [];
+        // Stop at the edges of the pads.
+        const points = trace.points.flatMap((p, i, all) => {
+          if (!holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01)) return [p];
+          const beside = (other?: Point) => (other ? [radius, radius + 0.6].map((far) => {
+            const share = far / Math.hypot(other.x - p.x, other.y - p.y);
+            return { x: p.x + (other.x - p.x) * share, y: p.y + (other.y - p.y) * share };
+          }) : []);
+          return [...beside(all[i - 1]).reverse(), ...beside(all[i + 1])];
+        });
         const end = points[points.length - 1];
         const from = points[points.length - 2];
-        const radius = pitch * 0.5;
         const run = Math.hypot(end.x - from.x, end.y - from.y);
         // Stop at the ring, leaving the drill hole dark.
         const inset = via ? Math.min(0.99, radius / run) : 0;
-        const length = line([...points.slice(0, -1), { x: end.x + (from.x - end.x) * inset, y: end.y + (from.y - end.y) * inset }], trace, 0);
-        if (via) line(Array.from({ length: 25 }, (_, i) => ({ x: end.x + radius * Math.cos((i / 12) * Math.PI), y: end.y + radius * Math.sin((i / 12) * Math.PI) })), { ...trace, gap: undefined }, 0, length);
+        const length = line([...points.slice(0, -1), { x: end.x + (from.x - end.x) * inset, y: end.y + (from.y - end.y) * inset }], trace, 0, undefined, holes);
+        if (via) line(ring(end), { ...trace, gap: undefined }, 0, length);
+        for (const pad of holes) line(ring(pad), { ...trace, gap: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01) + 1)));
         ranges.push([first, indices.length - first]);
       }
       const array = gl.createVertexArray()!;
@@ -373,11 +388,12 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
     },
 
     /** Light in one trace, up to `head`. It cools behind it, but gets no older than `oldest`. With `quiet` at 0 it shows at full strength behind text. */
-    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1 } = {}) {
+    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1, span = [-1e6, 1e6] } = {}) {
       const [first, count] = mesh.ranges[trace];
       setLines(offset, 2, strength, weight * 4.5);
       gl.uniform4f(lines.at("pulse"), head, speed, direction, oldest);
       gl.uniform1f(lines.at("quiet"), quiet);
+      gl.uniform2f(lines.at("span"), span[0], span[1]);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.bindVertexArray(mesh.array);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);

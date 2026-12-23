@@ -152,6 +152,34 @@ html:not(.board) :is(.circuit, .field) {
   align-items: center;
 }
 
+/* The portraits get the room there is on the right. */
+@media (min-width: 861px) and (min-height: 541px) {
+  .home .hero {
+    width: auto;
+    margin-inline: var(--left) max(20px, var(--left) - 140px);
+  }
+
+  .home .photo-stack {
+    --card: clamp(165px, min(19vw, 31svh), 300px);
+  }
+}
+
+.hero-intro {
+  max-width: 47ch;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.hero-intro p {
+  margin: 0;
+}
+
+.hero-intro p + p {
+  margin-top: 10px;
+}
+
 .board .home .hero {
   align-content: center;
   height: 100%;
@@ -182,17 +210,32 @@ html:not(.board) :is(.circuit, .field) {
   display: block;
   padding: 4px 0;
   color: var(--text);
-  font-size: clamp(1.5rem, min(2.6vw, 4.3svh), 2.25rem);
+  font-size: clamp(1.5rem, min(2.4vw, 3.8svh), 2.1rem);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.035em;
   text-decoration: none;
-  transition: color 700ms ease;
 }
 
-.menu a:is(:focus-visible, .on) {
+/* The word is what connects the circuit: at --pulse light is passing through it. */
+.menu :is(a, .title) span {
+  --at: var(--pulse, -999px);
+
+  background:
+    linear-gradient(90deg, transparent calc(var(--at) - 10px), #fff var(--at), #fff calc(var(--at) + 14px), transparent calc(var(--at) + 90px)),
+    linear-gradient(currentcolor, currentcolor);
+  background-clip: text;
+  filter: drop-shadow(0 0 9px transparent);
+  text-shadow: none;
+  transition: color 800ms ease-out, filter 800ms ease-out;
+  -webkit-text-fill-color: transparent;
+}
+
+/* It answers at once, and cools down slowly. */
+.menu a:is(:focus-visible, .on) span {
   color: var(--accent);
-  transition-duration: 120ms;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 55%, transparent));
+  transition-duration: 0s;
 }
 
 /* The link is much wider than its word. */
@@ -220,10 +263,6 @@ html:not(.board) :is(.circuit, .field) {
   font-size: clamp(2rem, 3.4vw, 3rem);
   letter-spacing: -0.045em;
   line-height: 1.05;
-}
-
-.menu-side .menu a:is(:focus-visible, .on) {
-  color: var(--accent);
 }
 
 /* Places */
@@ -1008,6 +1047,24 @@ html:not(.board) :is(.circuit, .field) {
   .home .hero-actions {
     margin-top: 14px;
   }
+
+  .hero-intro {
+    margin-top: 10px;
+    font-size: 1rem;
+  }
+}
+
+/* The headings have to fit first. */
+@media (min-width: 861px) and (max-height: 730px) {
+  .hero-intro p + p {
+    display: none;
+  }
+}
+
+@media (min-width: 861px) and (max-height: 640px), (max-width: 860px) and (max-height: 879px) {
+  .hero-intro {
+    display: none;
+  }
 }
 
 @media (max-width: 860px) and (max-height: 720px) {
@@ -1032,6 +1089,18 @@ html:not(.board) :is(.circuit, .field) {
 
   .home .hero-actions {
     margin-top: 8px;
+  }
+}
+
+/* A phone on its side. */
+@media (max-width: 860px) and (max-height: 430px) {
+  .home .title {
+    margin-bottom: 2px;
+    font-size: 8svh;
+  }
+
+  .home .menu a {
+    padding: 0;
   }
 }
 

@@ -3,6 +3,8 @@
 // through each of the headings on the left and on to the place it names.
 export type Point = { x: number; y: number };
 export type Box = { left: number; top: number; right: number; bottom: number };
+/** The trace stops on both sides of a word. */
+export type Gap = { left: number; right: number; y: number };
 export type Trace = {
   points: Point[];
   /** Ends in a via. Otherwise it runs on past the edge. */
@@ -11,8 +13,10 @@ export type Trace = {
   bundle: number;
   /** Which part of a spreading light it belongs to, 0 to 4. */
   delay: number;
-  /** The word that it runs behind. */
-  gap?: [number, number];
+  /** The word in its way. */
+  gap?: Gap;
+  /** How far along it the pads on both sides of that word are, if the word can connect them. */
+  pads?: [number, number];
   /** Comes up from under the content, over this distance. */
   rise?: number;
 };
@@ -35,6 +39,8 @@ export type Layout = {
   /** The unit of the bends, and the distance between lanes. */
   band: number;
   pitch: number;
+  /** In the bundles around the portraits. */
+  lanes: number;
   /** The place that this is, and the headings of all places. */
   place: number;
   rows: Box[];
@@ -138,7 +144,8 @@ function spread(side: number, height: number, direction: number): Pattern {
   });
 }
 
-function burst({ width, height, band, pitch, stacked }: Layout, origin: Point): Trace[] {
+function burst({ width, height, band, pitch, lanes, stacked }: Layout, origin: Point): Trace[] {
+  const half = (lanes - 1) / 2;
   const traces: Trace[] = [];
   const down = [1, -1].map((dx) => spread((dx > 0 ? width - origin.x : origin.x) / band, (height - origin.y) / band, dx));
   for (let sector = 0; sector < 8; sector++) {
@@ -170,7 +177,7 @@ function burst({ width, height, band, pitch, stacked }: Layout, origin: Point): 
         const depth = Math.min(lane, lanes - 1 - lane);
         const scatter = noise(sector * 15 + group * 5 + lane);
         const cut = (bottom ? 9 + depth * 22 + scatter * 34 : 6 + depth * 4.5 + scatter * 4.5) * band;
-        traces.push({ ...finish(points, depth < 2 ? cut : Infinity, width, height, band), bundle: sector * 3 + group, delay: (lane * 3 + group * 2 + sector) % 5 });
+        traces.push({ ...finish(points, depth < half ? cut : Infinity, width, height, band), bundle: sector * 3 + group, delay: (lane * 3 + group * 2 + sector) % 5 });
       }
     }
   }
@@ -223,6 +230,18 @@ function fan({ width, height, band, pitch }: Layout, core: Box, side: "top" | "r
 
 /* ---------- Bundles that lead somewhere ---------- */
 
+/** From the right of a word to the left of it. */
+function pass(word: Box): { gap: Gap; way: Point[] } {
+  const y = (word.top + word.bottom) / 2;
+  const out = Math.max(13, (word.bottom - word.top) * 0.4);
+  const [left, right] = [word.left - out, word.right + out];
+  return { gap: { left, right, y }, way: [{ x: right, y }, { x: left, y }] };
+}
+const isAt = ({ x, y }: Point, at: Point) => Math.abs(x - at.x) < 0.01 && Math.abs(y - at.y) < 0.01;
+/** How far along its trace the pads beside a word are. */
+export const padsOf = (points: Point[], { left, right, y }: Gap) =>
+  [{ x: right, y }, { x: left, y }].map((pad) => lengthOf(points.slice(0, points.findIndex((point) => isAt(point, pad)) + 1))).sort((a, b) => a - b) as [number, number];
+
 type Lead = { bus: number; lanes: number; main: number; to: number; row?: number; on?: [number, number][] };
 
 /** From lane positions next to each other out to where each bundle is headed, bending in order so that none cross. Bundles that are `apart` bend side by side. */
@@ -246,35 +265,35 @@ const columnIn = (place: number, fromAbove: boolean, count: number, gap: number)
 
 // The headings are to the left of the core.
 function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes"> {
-  const { width, height, band, pitch, rows, place, core, portraits, below } = layout;
+  const { width, height, band, pitch, lanes, rows, place, core, portraits, below } = layout;
   const middle = (row: Box) => (row.top + row.bottom) / 2;
   const leads: Lead[] = [];
   const count = rows.length;
   const start = (portraits ? 3.9 : 0.7) * band;
   if (portraits) {
     // A solid bus behind the portraits, as wide as what they cover.
-    const outer = 5;
-    const sizes = rows.map((_, i) => (i ? 4 : 3));
+    const outer = lanes;
+    const sizes = rows.map((_, i) => (i ? lanes - 1 : 3) - (lanes > 5 && i ? 1 : 0));
     const total = sizes.reduce((sum, size) => sum + size, outer * 2);
     let at = -total / 2;
     const next = (size: number) => {
       at += size;
       return origin.y + (at - size / 2) * pitch;
     };
-    leads.push({ bus: next(outer), lanes: outer, main: 2, to: rows[0].top - pitch * 3, on: [[9.5, 5], [15, 6], [22, 8]] });
+    leads.push({ bus: next(outer), lanes: outer, main: (outer - 1) / 2, to: rows[0].top - pitch * 5, on: [[9.5, 5], [15, 6], [22, 8]] });
     rows.forEach((row, i) => leads.push({ bus: next(sizes[i]), lanes: sizes[i], main: 1 + (i % 2), to: middle(row), row: i }));
-    leads.push({ bus: next(outer), lanes: outer, main: 2, to: (below ?? rows[count - 1].bottom) + pitch * 3.5, on: [[11, -3.4], [17, -5], [24, -6]] });
+    leads.push({ bus: next(outer), lanes: outer, main: (outer - 1) / 2, to: (below ?? rows[count - 1].bottom) + pitch * 3.5, on: [[11, -3.4], [17, -5], [24, -6]] });
   } else {
     // Fanned out, as far as there is room to bend before the longest word.
     const steps = rows.map((_, i) => i - (count - 1) / 2);
-    const fanned = Math.min(band * 0.42, ...rows.map(({ right }, i) => Math.max(0, core.left - right - 24 - start - pitch * 3 * corner) / Math.abs(steps[i] || 1)));
+    const fanned = Math.min(band * 0.42, ...rows.map(({ right }, i) => Math.max(0, core.left - right - 34 - start - pitch * 3 * corner) / Math.abs(steps[i] || 1)));
     rows.forEach((row, i) => leads.push({ bus: middle(row) + steps[i] * fanned, lanes: 4, main: 1 + (i % 2), to: middle(row), row: i }));
   }
 
   const edge = portraits ? origin.x : core.left;
   const through: Trace[] = [];
   const traces: Trace[] = [];
-  const gap = pitch * 1.7;
+  const apart = pitch * 1.7;
   bend(leads, pitch, start, !portraits).forEach(({ lead, lane, bus, target, bends, end }, n) => {
     const points = portraits
       ? [origin, { x: origin.x - 1.5 * band - Math.abs(bus - origin.y) / 2, y: bus }]
@@ -296,10 +315,12 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
       return;
     }
 
-    const word = rows[lead.row];
+    // Home is where the name is: there is nothing to connect to.
+    const linked = !portraits || lead.row > 0;
+    const { gap, way } = pass(rows[lead.row]);
     if (lane !== lead.main) {
       // The others end one by one on the way.
-      const room = edge - end - word.right - pitch * 4;
+      const room = edge - end - gap.right - pitch * 3;
       if (room < pitch * 2) return;
       const near = Math.abs(lane - lead.main) === 1 ? 0.45 : 0.08;
       points.push({ x: edge - end - pitch - room * Math.min(1, near + scatter * 0.55), y: target });
@@ -307,16 +328,16 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
       return;
     }
     const y = target;
-    const x = columnOut(place, lead.row, count, gap);
-    points.push({ x: word.right, y });
+    const x = columnOut(place, lead.row, count, apart);
+    points.push(...way);
     if (lead.row === place) points.push({ x: -8, y });
-    else points.push(...wire([{ x: word.left, y }, { x, y }, { x, y: lead.row > place ? height : 0 }], 22));
-    const trace = { points, via: false, gap: [word.left, word.right] as [number, number], ...common };
+    else points.push(...wire([tip(points), { x, y }, { x, y: lead.row > place ? height : 0 }], 22).slice(1));
+    const trace = { points, via: false, gap, pads: linked ? padsOf(points, gap) : undefined, ...common };
     traces.push(trace);
     through[lead.row] = trace;
     // Company for the lane on the other side of the word.
     for (const side of [-1, 1]) {
-      const wide = word.left;
+      const wide = rows[lead.row].left;
       if (wide < 90 || noise(lead.row * 5 + side + place * 11) < 0.42) continue;
       const away = noise(lead.row * 9 + side * 2 + place);
       traces.push({ points: [{ x: -14 - away * 40, y: y + side * pitch }, { x: wide * (0.28 + away * 0.5), y: y + side * pitch }], via: true, ...common, rise: 0 });
@@ -327,7 +348,7 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
 
 // The headings are above or below the core: their lanes run along the right edge.
 function sidelanes({ width, height, pitch, rows, place, core, portraits }: Layout, origin: Point): Pick<Cell, "traces" | "lanes"> {
-  const gap = pitch * 1.7;
+  const apart = pitch * 1.7;
   const step = Math.max(5, pitch);
   const through = rows.map((word, row): Trace => {
     const y = (word.top + word.bottom) / 2;
@@ -336,9 +357,11 @@ function sidelanes({ width, height, pitch, rows, place, core, portraits }: Layou
     const start = portraits
       ? [origin, { x: origin.x + (x - origin.x) * 0.5, y: core.bottom - 26 - nested * step }, { x: x - 1, y: core.bottom - 26 - nested * step }]
       : [{ x, y: core.top + 14 }];
-    const column = columnOut(place, row, rows.length, gap);
+    const column = columnOut(place, row, rows.length, apart);
     const out = row === place ? [{ x: -8, y }] : [{ x: column, y }, { x: column, y: row > place ? height : 0 }];
-    return { points: wire([...start, { x, y }, ...out], 10), via: false, bundle: 100 + row, delay: row % 5, gap: [word.left, word.right], rise: portraits ? 0 : 44 };
+    const { gap, way } = pass(word);
+    const points = [...wire([...start, { x, y }, way[0]], 10), ...way.slice(1), ...wire([tip(way), ...out], 10).slice(1)];
+    return { points, via: false, bundle: 100 + row, delay: row % 5, gap, pads: !portraits || row ? padsOf(points, gap) : undefined, rise: portraits ? 0 : 44 };
   });
   return { traces: through.slice(), lanes: through };
 }
@@ -362,8 +385,8 @@ const smooth = (value: number) => {
 };
 /** How much of a trace shows this far from its start, when it comes up from under the content. */
 export const risen = (away: number, rise?: number) => (rise ? smooth((away - rise * 0.35) / (rise * 0.65)) : 1);
-/** Whether a word covers this part of its trace. */
-export const behind = ({ x }: Point, gap?: [number, number]) => Boolean(gap && x > gap[0] - 13 && x < gap[1] + 15);
+/** Whether this part of a trace is between the two sides of a word. */
+export const within = ({ x, y }: Point, gap?: Gap) => Boolean(gap && x > gap.left && x < gap.right && Math.abs(y - gap.y) < 1);
 const outside = ({ x, y }: Point, box: Box) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
 
 export function route(layout: Layout): Cell {
@@ -382,7 +405,8 @@ export function route(layout: Layout): Cell {
         if (!copy) return 1;
         // Light passing behind the introduction would read as a line through the text.
         const [w, h] = [(copy.right - copy.left) * 0.72, (copy.bottom - copy.top) * 0.72];
-        const away = Math.hypot((x - (copy.left + copy.right) / 2) / w, (y - (copy.top + copy.bottom) / 2) / h);
+        // On the left of it the same traces go on, just as dim.
+        const away = Math.hypot(Math.max(0, x - (copy.left + copy.right) / 2) / w, (y - (copy.top + copy.bottom) / 2) / h);
         return 1 - 0.8 * (1 - clamp((away - 0.55) / 0.45, 0, 1));
       },
     };
@@ -535,13 +559,13 @@ export function between(from: Cell, to: Cell, a: Layout, b: Layout, distance: nu
   }
 
   // The way itself: out of the heading here, and in through the one there.
-  const [here, there] = [a.rows[b.place], b.rows[b.place]];
-  const y = distance + (there.top + there.bottom) / 2;
-  const entry = wire([{ x: enters, y: end }, { x: enters, y }, { x: there.left, y }], 22);
-  add([tip(crossing[passing.length]), ...entry.slice(1)]);
-  // Up to the word, the lane is the one that is already there.
-  const own = lane.points.slice(lane.points.findIndex(({ x, y }) => x <= here.left + 1 && Math.abs(y - (here.top + here.bottom) / 2) < 1));
-  const inside = to.lanes[b.place].points;
-  const rest = inside.slice(0, inside.findIndex(({ x, y: at }) => x <= there.right + 1 && Math.abs(at - (there.top + there.bottom) / 2) < 1) + 1).reverse();
+  const beyond = ({ points, gap }: Trace) => points.findIndex((point) => isAt(point, { x: gap!.left, y: gap!.y }));
+  const own = lane.points.slice(beyond(lane));
+  const inside = to.lanes[b.place];
+  const rest = inside.points.slice(0, beyond(inside)).reverse();
+  const { left: x, y: high } = inside.gap!;
+  const entry = wire([{ x: enters, y: end }, { x: enters, y: distance + high }, { x, y: distance + high }], 22);
+  // On the screen, the lane is the one that is already there.
+  add([tip(crossing[passing.length]), ...entry.slice(1, -1), { x: -8, y: distance + high }]);
   return { traces, path: [...own, ...crossing[passing.length].slice(1), ...entry.slice(1), ...rest.map((point) => ({ x: point.x, y: point.y + distance }))] };
 }

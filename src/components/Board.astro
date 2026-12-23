@@ -73,6 +73,7 @@ const HomeTitle = level("/");
       <div class="hero-copy">
         <HomeTitle class="title" id="intro-title">{profile.name}</HomeTitle>
         <p class="hero-statement"><T text={copy.hero.statement} /></p>
+        <div class="hero-intro">{copy.hero.intro.map((text) => <p><T text={text} /></p>)}</div>
         <nav aria-labelledby="intro-title">
           <ul class="menu">
             {places.slice(1).map(({ path, name }) => <li><a data-item href={path}><T text={name} /></a></li>)}

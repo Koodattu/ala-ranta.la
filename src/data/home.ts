@@ -8,6 +8,16 @@ export const homeCopy = {
       en: `Software engineer and CTO at Clevoy, based in ${profile.location}.`,
       fi: "Ohjelmistokehittäjä ja Clevoyn teknologiajohtaja Seinäjoelta.",
     },
+    intro: [
+      {
+        en: "I turn what a business needs into software people use every day. I design the architecture, write much of the code myself, and stay until it works.",
+        fi: "Muutan liiketoiminnan tarpeet ohjelmistoiksi, joita käytetään joka päivä. Suunnittelen arkkitehtuurin, kirjoitan ison osan koodista itse ja pysyn mukana, kunnes kaikki toimii.",
+      },
+      {
+        en: "In my own time I build whatever idea won't leave me alone: Twitch bots, game tools, and a search engine for everything Niilo22 has ever said.",
+        fi: "Omalla ajallani rakennan ideoita, jotka eivät jätä rauhaan: Twitch-botteja, pelityökaluja ja hakukoneen kaikkeen, mitä Niilo22 on koskaan sanonut.",
+      },
+    ],
     lede: [
       {
         en: "I build AI-first software end to end: I sit down with the people who will use it, ship a first version fast, and stay until it works in their day.",
