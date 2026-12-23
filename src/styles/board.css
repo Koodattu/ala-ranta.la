@@ -1121,6 +1121,13 @@ html:not(.board) .brink {
     widows: 2;
   }
 
+  .board .pane[data-pages]::after {
+    content: "";
+    display: block;
+    break-before: column;
+    height: 1px;
+  }
+
   .board [data-pages] :is(h2, h3, h4, dt) {
     break-after: avoid;
   }
@@ -1248,7 +1255,7 @@ html:not(.board) .brink {
     grid-auto-flow: column;
     gap: 14px 70px;
     margin: 0;
-    padding: 54px 0 4px 45px;
+    padding: 54px 25px 4px 45px;
   }
 
   /* So that a last page with one column is as wide as the others. */

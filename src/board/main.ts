@@ -243,8 +243,8 @@ let display = 0;
 function pagesOf(station: Station) {
   const { pages } = station;
   if (!pages || wide.matches) return 1;
-  const part = all(".chip", pages).pop();
-  return part ? pageWith(station, part) + 1 : Math.round(pages.scrollWidth / pages.clientWidth);
+  // Text is followed by an empty page, without which the last one couldn't be turned all the way to.
+  return pages.matches(".chips") ? pageWith(station, all(".chip", pages).pop()!) + 1 : Math.round(pages.scrollWidth / pages.clientWidth) - 1;
 }
 const pageOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollLeft / pages.clientWidth) : 0);
 
