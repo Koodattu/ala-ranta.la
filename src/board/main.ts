@@ -197,6 +197,11 @@ function reachedFrom(station: Station, side: Side) {
 }
 
 function forget(station: Station) {
+  if (station === current) {
+    // There may still be light in its traces.
+    disconnect();
+    sent = [];
+  }
   if (station.mesh) scene?.drop(station.mesh);
   station.cell = station.mesh = undefined;
 }
@@ -211,8 +216,6 @@ function rebuild() {
   scene?.resize(width, height, Math.min(devicePixelRatio, 2), margin);
   canvas.style.height = `${height + margin * 2}px`;
   stations.forEach(forget);
-  disconnect();
-  sent = [];
   ready(current);
   under.style.height = `${current.height}px`;
   draw(performance.now());
