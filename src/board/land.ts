@@ -181,7 +181,7 @@ export function corner(a: Shore, b: Shore, pitch: number): Land {
     last = { p, q, cut: Math.max(4, Math.min(last.cut - x - apart + Math.min(x, apart) * Math.SQRT2, top - p.y - 6)) };
     along.set(q, [q, { x: q.x, y: p.y + last.cut }, { x: q.x - last.cut, y: p.y }]);
   }
-  const channel = [...to.left.slice().reverse(), ...left.slice().reverse(), ...under.slice()];
+  const channel = [...to.left.slice().reverse(), ...left.slice().reverse(), ...under];
   const room = Math.min(apart, (b.view.left - edge - 12) / (channel.length + 1));
   channel.forEach((p, i) => {
     const x = b.view.left - 6 - (i + 1) * room;

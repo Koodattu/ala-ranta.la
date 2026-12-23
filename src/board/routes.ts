@@ -262,10 +262,12 @@ function finish(points: Point[], length: number, width: number, height: number, 
 
 /* ---------- Bundles that lead somewhere ---------- */
 
+/** The most room between a word and its pads. */
+const widest = 26;
 /** From the right of a word to the left of it. */
 function pass(word: Box): { gap: Gap; way: Point[] } {
   const y = (word.top + word.bottom) / 2;
-  const out = Math.max(13, Math.min((word.bottom - word.top) * 0.4, 26, word.left / 2));
+  const out = Math.max(13, Math.min((word.bottom - word.top) * 0.4, widest, word.left / 2));
   const [left, right] = [word.left - out, word.right + out];
   return { gap: { left, right, y }, way: [{ x: right, y }, { x: left, y }] };
 }
@@ -466,7 +468,8 @@ export function routeBoard({ width, height, view, pitch, stacked, title, ways, l
   const net = 1;
   const name = pass(title);
   const words = links.filter(({ kind }) => kind === "word").map(({ box }) => pass(box));
-  const beside = Math.min(name.gap.left, ...words.map(({ gap }) => gap.left)) - 20;
+  // On the same lanes on every board, however large its name is.
+  const beside = title.left - Math.min(widest, title.left / 2) - 20;
   const turns = ways.map((way, i) => ways.filter((other, n) => other === way && (way < 0 ? n < i : n > i)).length);
   const apart = clamp((beside - 14) / (Math.max(0, ...turns) + 1), 0, size * 1.6);
   const shared = stacked || apart < 6;

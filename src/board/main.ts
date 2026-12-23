@@ -642,7 +642,7 @@ function fly(to: Station, animate: boolean) {
     const pitch = pitchOn();
     const [last, first] = [tip(out), tip(inward)];
     const beside = opens ? besides(width, height, last.y - from.scroll) : besides(width, height, first.y - down);
-    const x = clampTo((to.spot.x - from.spot.x) * 0.7, -1, 1) * (wide.matches ? 0.5 : 0.4) * width;
+    const x = clampTo((to.spot.x - from.spot.x) * 0.7, -1, 1) * 0.4 * width;
     const y = height + gapFor(height, x, pitch);
     const [across, along] = opens ? [beside.x, beside.y] : closes ? [-beside.x, -beside.y] : [x, side === "top" ? -y : y];
     const distance = { x: across, y: along + from.scroll - down };
