@@ -4,7 +4,7 @@ import { chosenLanguage, language, setLanguage } from "../language";
 import { duration, Flight } from "./flight";
 import { keep, load } from "./pages";
 import { between, lengthOf, padsOf, risen, route, within, type Box, type Cell, type Layout, type Point } from "./routes";
-import { coolTime, createScene, pointAt, pointOnCircle, Wave, type Mesh, type Pose } from "./scene";
+import { coolTime, createScene, lineWeight, pointAt, pointOnCircle, Wave, type Mesh, type Pose } from "./scene";
 
 const root = document.documentElement;
 const find = <T extends Element = HTMLElement>(selector: string, from: ParentNode = document) => from.querySelector<T>(selector)!;
@@ -13,6 +13,7 @@ const all = <T extends Element = HTMLElement>(selector: string, from: ParentNode
 const stage = find(".stage");
 const header = find(".site-header");
 const portraits = find(".photo-stack");
+const introduction = find(".hero-copy");
 const canvas = find<HTMLCanvasElement>(".circuit");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 900px)");
@@ -100,7 +101,7 @@ function build(place: number) {
 function rebuild() {
   width = stage.clientWidth;
   height = stage.clientHeight;
-  weight = pitchOf() * 0.36;
+  weight = pitchOf() * lineWeight;
   // More than this can't be told apart, and costs time on large screens.
   scene?.resize(width, height, Math.min(devicePixelRatio, 2));
   places.forEach((_, i) => build(i));
@@ -111,8 +112,10 @@ function rebuild() {
 
 /* ---------- Light ---------- */
 
-type Link = { element?: HTMLElement; on: boolean; head: number; age: number; next: number; missed?: boolean };
-type Sent = { trace: number; started: number; speed: number; strength: number; inward?: boolean; bold?: boolean; ended?: number };
+/** Light that ran into a trace while someone pointed at what it leads to. When they `left` before it got there, it stopped where it was. */
+type Charge = { started: number; speed: number; strength: number; oldest: number; left?: number; stopped?: boolean; cold?: boolean };
+type Link = { element?: HTMLElement; on: boolean; charges: Charge[]; next: number };
+type Sent = { trace: number; started: number; speed: number; inward: boolean };
 /** Headings and contacts that someone points at, by the number of their trace. */
 const links = new Map<number, Link>();
 let sent: Sent[] = [];
@@ -128,19 +131,42 @@ let lit = -Infinity;
 
 // While connected, a line keeps the heat of light that passed this long ago.
 const connected = 190;
-// The first light hurries to what is pointed at. After it more keeps coming, slowly enough to follow.
+// The first light hurries to what is pointed at. After it more keeps coming, one at a time and slowly enough to follow.
 const rush = 3;
-const flow = { speed: 0.42, every: 1500 };
-// Light that is still on its way when someone moves on goes out this fast.
-const letGo = 120;
+const flow = { speed: 0.42, every: 1900 };
+// Afterwards it all cools gently at first, and then faster than light that just goes by.
+const cooled = (time: number) => (2.4 * time * time) / (time + 420);
 const asleep = new Wave({ x: 0, y: 0 }, 1);
 // What the traces start behind doesn't need to be waited for.
 const startOf = (place: number) => (place ? 0 : layouts[0].band * 3.5);
 const flash = (age: number, time: number) => (age < 0 ? 0 : Math.max(0, 1 - age / time) ** 2);
 
-/** A pulse in the letters of a word, this far from its left. */
-const light = (element: HTMLElement | undefined, x: number) => element?.style.setProperty("--pulse", `${x.toFixed(1)}px`);
-const unlight = (element?: HTMLElement) => element?.style.removeProperty("--pulse");
+/** Light in the letters of a word, this far from its left. */
+function light(element: HTMLElement | undefined, x: number, strength = 1) {
+  element?.style.setProperty("--pulse", `${x.toFixed(1)}px`);
+  element?.style.setProperty("--glow", `${(strength * 100).toFixed(1)}%`);
+}
+const unlight = (element?: HTMLElement) => ["--pulse", "--glow"].forEach((name) => element?.style.removeProperty(name));
+
+const charge = (place: number, now: number, speed: number, strength = 0.7, oldest = coolTime): Charge => ({ started: now - startOf(place) / speed, speed, strength, oldest });
+/** Someone points at something: light comes in, and more follows for as long as they do. */
+function energize(place: number, trace: number, element: HTMLElement) {
+  const now = performance.now();
+  const known = links.get(trace);
+  if (known?.on) return;
+  links.set(trace, { element, on: true, charges: [...(known?.charges ?? []), charge(place, now, rush, 0.7, connected)], next: now + flow.every });
+}
+function release(trace: number) {
+  const link = links.get(trace);
+  if (!link?.on) return;
+  link.on = false;
+  const { points, pads } = cells[current].traces[trace];
+  const now = performance.now();
+  for (const charge of link.charges.filter(({ left }) => left === undefined)) {
+    charge.left = now;
+    charge.stopped = (now - charge.started) * charge.speed < (pads?.[0] ?? lengthOf(points));
+  }
+}
 
 function disconnect() {
   for (const { element } of links.values()) unlight(element);
@@ -156,7 +182,7 @@ function send(now: number) {
   const speed = 0.31 + Math.random() * 0.13;
   const inward = Math.random() < 0.4;
   for (let i = 0; i < count && traces[first + i]?.bundle === traces[first].bundle && !traces[first + i].pads; i++) {
-    sent.push({ trace: first + i, started: now + i * 95, speed: speed * (1 - 0.045 * i), strength: 0.6, inward });
+    sent.push({ trace: first + i, started: now + i * 95, speed: speed * (1 - 0.045 * i), inward });
   }
 }
 
@@ -201,7 +227,11 @@ function draw(now: number) {
     const elapsed = (now - wave.start) / wave.pace;
     const { wave: spreading, intro } = wave;
     const offset = { x: 0, y: trip ? trip.distance : 0 };
-    if (intro && elapsed < Wave.travel) scene.cover(spreading, elapsed);
+    if (intro && elapsed < Wave.travel) {
+      scene.cover(spreading, elapsed);
+      // The text lies on top of that dark, and appears by itself.
+      introduction.style.setProperty("--front", `${spreading.front(elapsed).toFixed(1)}px`);
+    }
     const quiet = intro ? Math.min(1, Math.max(0, (elapsed - 800) / 700)) : 1;
     if (elapsed > 0) {
       const { calm } = cells[current];
@@ -212,8 +242,9 @@ function draw(now: number) {
         const radius = spreading.front(elapsed) - (spreading.spread * trace.delay) / 4;
         if (radius <= 0) return;
         const point = pointOnCircle(trace.points, spreading.origin, radius);
-        if (point) scene!.spark(point, offset, weight * (intro ? 7 : 5.5), 0.9 * seen(point) * risen(lengthOf([trace.points[0], point]), trace.rise));
-        else if (trace.via && lengthOf([spreading.origin, trace.points[trace.points.length - 1]]) < radius) {
+        if (point) {
+          if (!within(point, trace.gap)) scene!.spark(point, offset, weight * (intro ? 7 : 5.5), 0.9 * seen(point) * risen(lengthOf([trace.points[0], point]), trace.rise));
+        } else if (trace.via && lengthOf([spreading.origin, trace.points[trace.points.length - 1]]) < radius) {
           if (!wave!.heads.has(i)) wave!.heads.set(i, elapsed);
           const end = trace.points[trace.points.length - 1];
           scene!.spark(end, offset, weight * 9, 0.9 * flash(elapsed - wave!.heads.get(i)!, 1100) * seen(end));
@@ -227,61 +258,64 @@ function draw(now: number) {
   const cell = cells[at];
   const { offset, strength } = scrolled(at);
   const here = { x: 0, y: offset };
-  sent = sent.filter((pulse) => {
-    const { trace, started, speed, inward, bold } = pulse;
-    const { points, via, gap, pads } = cell.traces[trace];
+  sent = sent.filter(({ trace, started, speed, inward }) => {
+    const { points, via, gap } = cell.traces[trace];
     const length = lengthOf(points);
     const run = (now - started) * speed;
-    // It goes out when what it is on the way to is no longer pointed at.
-    if (bold && !links.get(trace)?.on) pulse.ended ??= now;
-    const left = pulse.ended ? 1 - (now - pulse.ended) / letGo : 1;
-    if (left <= 0) {
-      unlight(links.get(trace)?.element);
-      return false;
-    }
-    const power = pulse.strength * left;
-    if (pads && run > pads[0] - 40 && run < pads[1] + 200) light(links.get(trace)?.element, inWord(at, trace, run));
     const head = inward ? length - run : run;
     if (run > 0) {
-      scene!.pulse(mesh, trace, here, head, speed, power * strength, { direction: inward ? -1 : 1, quiet: bold && !at ? 0 : 1 });
-      const calm = (point: Point) => (bold ? 1 : cell.calm(point));
+      scene!.pulse(mesh, trace, here, head, speed, 0.6 * strength, { direction: inward ? -1 : 1 });
       const point = pointAt(points, head);
-      if (point && !within(point, gap)) scene!.spark(point, here, weight * 7, Math.min(1, power * 1.4) * calm(point) * strength);
+      if (point && !within(point, gap)) scene!.spark(point, here, weight * 7, 0.84 * cell.calm(point) * strength);
       const age = inward ? run / speed : (run - length) / speed;
       const end = points[points.length - 1];
-      if (via) scene!.spark(end, here, weight * 9, power * flash(age, 900) * calm(end) * strength);
+      if (via) scene!.spark(end, here, weight * 9, 0.6 * flash(age, 900) * cell.calm(end) * strength);
     }
     return run < length + coolTime * speed;
   });
 
   for (const [trace, link] of links) {
-    const { points, gap, pads } = cell.traces[trace];
+    const { points, via, gap, pads } = cell.traces[trace];
     const length = lengthOf(points);
-    link.head = Math.min(length + 4000, link.head + passed * rush);
-    // Held at one heat while connected. After that it cools like everything else.
-    if (link.on) link.age += (connected - link.age) * (1 - Math.exp(-passed / 45));
-    else link.age += passed * 1.5;
-    // What was left before the light got there goes dark, instead of getting it anyway.
-    link.missed = link.on ? undefined : (link.missed ?? link.head < (pads?.[0] ?? length));
-    const going = link.on ? 1 : Math.min(1, Math.max(0, 1 - (link.age - connected) / (letGo * 1.5)));
-    if (link.age > coolTime || (link.missed && going <= 0)) {
-      links.delete(trace);
-      unlight(link.element);
-    }
-    const held = link.on ? 1 : Math.max(0, 1 - (link.age - connected) / 1100);
-    scene.pulse(mesh, trace, here, link.head, rush, 0.7 * strength * (link.missed ? going : 1), { oldest: link.age, quiet: at ? 1 : 0 });
-    const point = pointAt(points, link.head);
-    if (point && !within(point, gap)) scene.spark(point, here, weight * 9, strength * going);
-    // The pads are lit with the word, and flash when the light gets to them.
-    pads?.forEach((pad, i) => {
-      const fresh = flash((link.head - pad) / rush, 500);
-      scene!.spark({ x: i ? gap!.left : gap!.right, y: gap!.y }, here, weight * (8 + 9 * fresh), Math.max(0.75 * held, fresh) * strength);
-    });
-    if (pads && !link.missed && link.head > pads[0] - 40 && link.head < pads[1] + 200) light(link.element, inWord(at, trace, link.head));
     if (link.on && !trip && now > link.next) {
       link.next = now + flow.every;
-      sent.push({ trace, started: now - startOf(at) / flow.speed, speed: flow.speed, strength: 0.9, bold: true });
+      link.charges.push(charge(at, now, flow.speed));
     }
+    const stops = pads ?? (via ? [length] : []);
+    const flashes = stops.map(() => 0);
+    let glint: [number, number] | undefined;
+    let renewed = 0;
+    // From the last one to the first: where new light has been, what was left of the old is gone.
+    for (const charge of [...link.charges].reverse()) {
+      const { started, speed, strength: power, oldest, left, stopped } = charge;
+      const tip = ((stopped ? left! : now) - started) * speed;
+      const since = left === undefined ? 0 : cooled(now - left);
+      // Behind light that runs on, the trace cools faster and faster.
+      const pace = left === undefined || stopped ? speed : speed / (1 + (now - left) / 350);
+      scene.pulse(mesh, trace, here, stopped ? tip + since * speed : tip, pace, power * strength, { oldest: oldest + since, quiet: at ? 1 : 0, span: [renewed, tip] });
+      charge.cold = stopped ? since >= coolTime : Math.min((tip - length) / pace, oldest + since) >= coolTime;
+      if (tip < renewed) continue;
+      if (oldest < coolTime) renewed = Math.max(renewed, tip);
+      const shown = stopped ? flash(now - left!, 260) : 1;
+      const point = pointAt(points, tip);
+      if (point && !within(point, gap)) scene.spark(point, here, weight * (speed === rush ? 9 : 7), shown * strength);
+      if (pads && tip > pads[0] - 40 && tip < pads[1] + 200 && shown > (glint?.[1] ?? 0)) glint = [inWord(at, trace, tip), shown];
+      stops.forEach((stop, i) => {
+        if (tip >= stop) flashes[i] = Math.max(flashes[i], flash(now - started - stop / speed, 500) * (speed === rush ? 1 : 0.6));
+      });
+    }
+    if (glint) light(link.element, ...glint);
+    else unlight(link.element);
+    // The pads are lit with the word, and flash when light gets to them.
+    const left = Math.max(...link.charges.map((charge) => charge.left ?? now));
+    const held = !pads ? 0 : link.on ? 0.75 : 0.75 * flash(now - left, 1300);
+    flashes.forEach((fresh, i) => {
+      const end = !pads ? points[points.length - 1] : { x: i ? gap!.left : gap!.right, y: gap!.y };
+      scene!.spark(end, here, weight * (8 + 9 * fresh), Math.max(held, fresh) * strength);
+    });
+
+    link.charges = link.charges.filter(({ cold }) => !cold);
+    if (!link.charges.length) links.delete(trace);
   }
 
   // Where you are stays connected.
@@ -319,7 +353,7 @@ const busy = () => Boolean(trip || wave || trail || sent.length || links.size ||
 
 function tick(now: number) {
   if (trip) move(now);
-  if (now >= nextSent && !trip && !opened) {
+  if (now >= nextSent && !trip && !opened && ![...links.values()].some(({ on }) => on)) {
     send(now);
     nextSent = now + 1500 + Math.random() * 2000;
   }
@@ -372,7 +406,7 @@ function fly(to: number, animate: boolean) {
     sent = [];
     wave = undefined;
     dropTrail();
-    for (const link of links.values()) link.on = false;
+    for (const trace of links.keys()) release(trace);
 
     if (!animate || still.matches || !scene || !cells[to]) {
       disconnect();
@@ -395,7 +429,7 @@ function fly(to: number, animate: boolean) {
     trip = { flight, from, to, distance, street, way, at: 0, rate: 1, back: false, arrived: false, land };
     // The heading that was chosen lights up, also when nothing pointed at it.
     headingsOf(from)[to].classList.add("on");
-    links.set(cells[from].traces.indexOf(cells[from].lanes[to]), { element: headingsOf(from)[to], on: false, head: 1e5, age: 40, next: Infinity });
+    links.set(cells[from].traces.indexOf(cells[from].lanes[to]), { element: headingsOf(from)[to], on: false, charges: [{ started: -1e6, speed: rush, strength: 0.7, oldest: 40, left: performance.now() }], next: Infinity });
     places.forEach(({ element }) => { element.inert = true; });
     root.classList.add("flying");
     fields[to].classList.add("on");
@@ -792,28 +826,23 @@ addEventListener("keydown", (event) => {
 
 /* ---------- Pointing at things ---------- */
 
-const connect = (link: HTMLElement, place: number, trace: () => number) => {
+const connect = (element: HTMLElement, place: number, trace: () => number) => {
   const set = (on: boolean) => {
-    link.classList.toggle("on", on);
+    element.classList.toggle("on", on);
     if (place !== current || trip || root.classList.contains("powering")) return;
-    const known = links.get(trace());
+    // Light of its own would only distract from this.
+    nextSent = Math.max(nextSent, performance.now() + 900);
     if (still.matches) {
-      if (on) links.set(trace(), { element: link, on, head: 1e5, age: connected, next: Infinity });
-      else {
-        links.delete(trace());
-        unlight(link);
-      }
-    } else if (known) {
-      // Once cooled down, current has to come all the way again.
-      if (on && known.age > 1500) known.head = startOf(place);
-      known.on = on;
-    } else if (on) {
-      links.set(trace(), { element: link, on, head: startOf(place), age: connected, next: performance.now() + 700 });
-    }
+      if (on) links.set(trace(), { element, on, charges: [{ started: -1e6, speed: rush, strength: 0.7, oldest: connected }], next: Infinity });
+      else links.delete(trace());
+    } else if (on) energize(place, trace(), element);
+    else release(trace());
     run();
   };
-  for (const [type, on] of [["pointerenter", true], ["pointerleave", false], ["blur", false]] as const) link.addEventListener(type, () => set(on));
-  link.addEventListener("focus", () => { if (link.matches(":focus-visible")) set(true); });
+  element.addEventListener("pointerenter", () => set(true));
+  element.addEventListener("pointerleave", () => set(false));
+  element.addEventListener("focus", () => { if (element.matches(":focus-visible")) set(true); });
+  element.addEventListener("blur", () => { if (!element.matches(":hover")) set(false); });
 };
 places.forEach(({ element }, place) => {
   headingsOf(place).forEach((heading, row) => {
@@ -870,6 +899,8 @@ async function powerOn() {
   }
   const { origin } = cells[0];
   const spreading = new Wave(origin, Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)));
+  const { left, top } = introduction.getBoundingClientRect();
+  introduction.style.setProperty("--from", `${origin.x - left}px ${origin.y - top}px`);
   wave = { wave: spreading, start: performance.now() + impact, pace: 1, intro: true, heads: new Map() };
   run();
   addEventListener("keydown", endEntrance, { once: true });

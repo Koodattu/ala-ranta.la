@@ -336,7 +336,9 @@ function headings(layout: Layout, origin: Point): Pick<Cell, "traces" | "lanes">
     }
     const y = target;
     const x = columnOut(place, lead.row, count, apart);
-    points.push(...way);
+    // A long name reaches past where its trace comes in: then there is no way back to the right of it.
+    const { x: from } = tip(points);
+    points.push(...(linked ? way : way.filter((point) => point.x < from)));
     if (lead.row === place) points.push({ x: -8, y });
     else points.push(...wire([tip(points), { x, y }, { x, y: lead.row > place ? height : 0 }], 22).slice(1));
     const trace = { points, via: false, gap, pads: linked ? padsOf(points, gap) : undefined, ...common };

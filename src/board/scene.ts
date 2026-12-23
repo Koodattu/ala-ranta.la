@@ -12,6 +12,8 @@ const cooling: [number, string][] = [
   [1300, "#1670ff55"], [2400, "#1157e228"], [4200, "#0850c400"],
 ];
 export const coolTime = 4200;
+/** How wide a trace is, in the distance between two. */
+export const lineWeight = 0.36;
 const travel = 2300;
 
 /** Light bursting out over a place from one point. */
@@ -84,6 +86,7 @@ uniform float weight, sharp, strength, quiet;
 uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
 uniform vec4 pulse; // head, speed, direction, oldest
+uniform vec2 span; // where a pulse shows
 uniform vec4 pane;
 uniform float hush, dim;
 uniform vec3 lamp;
@@ -108,6 +111,7 @@ void main() {
   }
   float age = kind == 1 ? ageInWave() : min((pulse.x - along) * pulse.z / pulse.y, pulse.w);
   if (age <= 0.0 || age >= ${coolTime}.0) discard;
+  if (kind == 2) open *= step(span.x, along) * clamp((span.y - along) / 10.0, 0.0, 1.0);
   float glow = away / weight;
   float power = 0.85 * core + 0.2 * exp(-glow * glow * 0.42) + 0.05 * exp(-glow * glow * 0.09);
   vec4 heat = texture(cooling, vec2(age / ${coolTime}.0, 0.5));
@@ -144,7 +148,7 @@ void main() {
   if (r > 1.0) discard;
   float fade = 1.0 - r;
   float a = smoothstep(0.17, 0.09, r) + 0.62 * exp(-r * r * 26.0) + 0.2 * fade * fade * fade;
-  vec3 tint = mix(vec3(0.27, 0.8, 1.0), vec3(1.0), smoothstep(0.24, 0.08, r));
+  vec3 tint = mix(vec3(0.27, 0.8, 1.0), vec3(1.0), smoothstep(0.24, 0.08, r) * smoothstep(0.1, 0.7, what.z));
   result = vec4(tint, 1.0) * a * what.z;
 }`;
 
@@ -244,6 +248,8 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       const indices: number[] = [];
       const ranges: [number, number][] = [];
       const radius = pitch * 0.5;
+      // Lines meet a ring at its outer edge: on top of each other they would shine twice as bright.
+      const rim = radius + (pitch * lineWeight) / 2;
       const ring = ({ x, y }: Point) => Array.from({ length: 25 }, (_, i) => ({ x: x + radius * Math.cos((i / 12) * Math.PI), y: y + radius * Math.sin((i / 12) * Math.PI) }));
       const line = (points: Point[], { delay, gap, rise }: Trace, start: number, flat?: number, holes: Point[] = []) => {
         // Short pieces, so that colors can change along the way.
@@ -270,13 +276,14 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
           const normal = { x: -(before.y + after.y) / sum, y: (before.x + after.x) / sum };
           const stretch = 1 / Math.max(0.5, normal.x * -before.y + normal.y * before.x);
           const [r, g, b, a] = shade(p);
-          const hidden = within(p, gap) || holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < radius + 0.1);
+          const hidden = within(p, gap);
+          const inRing = holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < rim);
           const shown = risen(flat ?? length, rise);
           const alpha = hidden ? 0 : a * shown;
           const still = calm(p);
           const at = times ? times(flat ?? length) : (flat ?? length);
           for (const side of [-1, 1]) {
-            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || !still ? 0 : Math.max(0.002, still * shown), closed ? delay + 10 : delay);
+            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || inRing || !still ? 0 : Math.max(0.002, still * shown), closed ? delay + 10 : delay);
           }
           if (i) {
             const n = data.length / 12;
@@ -288,23 +295,16 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       for (const trace of traces) {
         const first = indices.length;
         const { via, gap, pads } = trace;
-        const holes = pads && gap ? [{ x: gap.left, y: gap.y }, { x: gap.right, y: gap.y }] : [];
-        // Stop at the edges of the pads.
+        const holes = pads && gap ? [{ x: gap.left, y: gap.y }, { x: gap.right, y: gap.y }] : via ? trace.points.slice(-1) : [];
         const points = trace.points.flatMap((p, i, all) => {
           if (!holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01)) return [p];
-          const beside = (other?: Point) => (other ? [radius, radius + 0.6].map((far) => {
-            const share = far / Math.hypot(other.x - p.x, other.y - p.y);
+          const beside = (other?: Point) => (other ? [rim - 0.35, rim + 0.35].map((far) => {
+            const share = Math.min(0.99, far / Math.hypot(other.x - p.x, other.y - p.y));
             return { x: p.x + (other.x - p.x) * share, y: p.y + (other.y - p.y) * share };
           }) : []);
           return [...beside(all[i - 1]).reverse(), ...beside(all[i + 1])];
         });
-        const end = points[points.length - 1];
-        const from = points[points.length - 2];
-        const run = Math.hypot(end.x - from.x, end.y - from.y);
-        // Stop at the ring, leaving the drill hole dark.
-        const inset = via ? Math.min(0.99, radius / run) : 0;
-        const length = line([...points.slice(0, -1), { x: end.x + (from.x - end.x) * inset, y: end.y + (from.y - end.y) * inset }], trace, 0, undefined, holes);
-        if (via) line(ring(end), { ...trace, gap: undefined }, 0, length);
+        line(points, trace, 0, undefined, holes);
         for (const pad of holes) line(ring(pad), { ...trace, gap: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01) + 1)));
         ranges.push([first, indices.length - first]);
       }
@@ -384,11 +384,12 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.uniform1f(lines.at("quiet"), 1);
     },
 
-    /** Light in one trace, up to `head`. It cools behind it, but gets no older than `oldest`. With `quiet` at 0 it shows at full strength behind text. */
-    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1 } = {}) {
+    /** Light in one trace, up to `head`. It cools behind it, but gets no older than `oldest`. With `quiet` at 0 it shows at full strength behind text. Only what is in the `span` shows. */
+    pulse(mesh: Mesh, trace: number, offset: Point, head: number, speed: number, strength: number, { oldest = coolTime, direction = 1, quiet = 1, span = [-1e6, 1e6] } = {}) {
       const [first, count] = mesh.ranges[trace];
       setLines(offset, 2, strength, weight * 4.5);
       gl.uniform4f(lines.at("pulse"), head, speed, direction, oldest);
+      gl.uniform2f(lines.at("span"), span[0], span[1]);
       gl.uniform1f(lines.at("quiet"), quiet);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.bindVertexArray(mesh.array);
