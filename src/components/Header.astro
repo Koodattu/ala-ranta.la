@@ -1,6 +1,6 @@
 ---
-import { getCollection } from "astro:content";
 import T from "./T.astro";
+import { homeCopy as copy } from "../data/home";
 import { profile } from "../data/profile";
 
 interface Props {
@@ -18,12 +18,12 @@ const labels = {
   cv: { en: "Download CV in English", fi: "Lataa CV suomeksi" },
 };
 
-const hasPublishedPosts = (await getCollection("blog", ({ data }) => !data.draft)).length > 0;
 const navItems = [
-  { href: "/projects/", label: { en: "Projects", fi: "Projektit" } },
-  { href: "/work/", label: { en: "Work", fi: "Työura" } },
-  { href: "/education/", label: { en: "Studies", fi: "Opinnot" } },
-  ...(hasPublishedPosts ? [{ href: "/blog/", label: { en: "Blog", fi: "Blogi" } }] : []),
+  { href: "/projects/", label: copy.projects.title },
+  { href: "/work/", label: copy.work.title },
+  { href: "/education/", label: copy.studies.title },
+  { href: "/about/", label: copy.about.title },
+  { href: "/blog/", label: copy.writing.title },
 ];
 
 const isActive = (href: string) => pathname.startsWith(href);
@@ -56,7 +56,7 @@ const languageLink = (language: "en" | "fi") => {
       {(["fi", "en"] as const).map((language) => {
         const link = languageLink(language);
         return (
-          <a href={link.href} data-language-choice={language} data-language-in-place={link.inPlace ? "" : undefined} data-astro-prefetch="false" lang={language}>
+          <a href={link.href} data-language-choice={language} data-language-in-place={link.inPlace ? "" : undefined} lang={language}>
             {language.toUpperCase()}
           </a>
         );
@@ -70,7 +70,6 @@ const languageLink = (language: "en" | "fi") => {
       data-language-aria-fi={labels.cv.fi}
       data-language-href-en={profile.cv.en}
       data-language-href-fi={profile.cv.fi}
-      data-astro-prefetch="false"
     >
       CV
     </a>

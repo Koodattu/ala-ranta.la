@@ -19,15 +19,16 @@ export const homeCopy = {
       },
     ],
     actions: {
-      projects: { en: "See my projects", fi: "Katso projektini" },
       email: { en: "Email me", fi: "Lähetä sähköpostia" },
-      blog: { en: "Blog", fi: "Blogi" },
       cv: { en: "CV", fi: "CV" },
     },
     proof: {
       current: { en: "Now", fi: "Nyt" },
       previous: { en: "Before", fi: "Aiemmin" },
     },
+  },
+  about: {
+    title: { en: "About", fi: "Minusta" },
   },
   focus: {
     title: { en: "Where my time goes", fi: "Mihin aikani menee" },
@@ -59,15 +60,16 @@ export const homeCopy = {
   },
   projects: {
     title: { en: "Projects", fi: "Projektit" },
-    all: { en: "All projects", fi: "Kaikki projektit" },
+    intro: {
+      en: "Things I have built over the years: AI tools, game and stream utilities, mobile apps, dashboards, and small websites. Most have source code on GitHub, and some still have a live demo.",
+      fi: "Vuosien varrella rakentamiani asioita: tekoälytyökaluja, peli- ja striimityökaluja, mobiilisovelluksia, dashboardeja ja pieniä verkkosivustoja. Useimpien lähdekoodi on GitHubissa, ja osalla on yhä toimiva demo.",
+    },
   },
   work: {
     title: { en: "Work", fi: "Työura" },
-    all: { en: "Work history", fi: "Koko työhistoria" },
   },
   studies: {
     title: { en: "Studies", fi: "Opinnot" },
-    all: { en: "All studies", fi: "Kaikki opinnot" },
   },
   thread: {
     title: { en: "The through-line is ownership", fi: "Punainen lanka on omistajuus" },
@@ -141,7 +143,11 @@ export const homeCopy = {
   },
   writing: {
     title: { en: "Blog", fi: "Blogi" },
-    all: { en: "All posts", fi: "Kaikki kirjoitukset" },
+    intro: {
+      en: "Longer write-ups about the things I build and what I learn along the way.",
+      fi: "Pidempiä kirjoituksia rakentamistani asioista ja siitä, mitä matkalla opin.",
+    },
+    empty: { en: "No published posts yet.", fi: "Ei julkaistuja kirjoituksia vielä." },
   },
   contact: {
     title: { en: "Contact", fi: "Yhteystiedot" },

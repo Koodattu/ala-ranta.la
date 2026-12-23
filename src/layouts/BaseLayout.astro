@@ -1,15 +1,15 @@
 ---
 import Header from "../components/Header.astro";
-import Footer from "../components/Footer.astro";
 import { profile } from "../data/profile";
 import "../styles/global.css";
+import "../styles/board.css";
 
 type Locale = "en" | "fi";
 type Localized = { en: string; fi: string };
 
 interface Props {
   /** A plain string, or both languages for pages that render both. */
-  title?: string | Localized;
+  title: string | Localized;
   description?: string;
   image?: string;
   type?: string;
@@ -20,10 +20,14 @@ interface Props {
   alternates?: { lang: string; href: string }[];
   xDefaultHref?: string;
   languageHrefs?: Partial<Record<Locale, string>>;
+  /** Set for pages that open on top of the board. */
+  view?: boolean;
+  /** Unset for pages that have no place on the board. */
+  board?: boolean;
 }
 
 const {
-  title = { en: `${profile.name} - Software engineer and CTO`, fi: `${profile.name} - Ohjelmistokehittäjä ja teknologiajohtaja` },
+  title,
   description = profile.description,
   image = "/images/preview.jpg",
   type = "website",
@@ -33,6 +37,8 @@ const {
   alternates = [],
   xDefaultHref,
   languageHrefs,
+  view = false,
+  board = true,
 } = Astro.props;
 
 const withSiteName = (value: string) => (value.includes(profile.name) ? value : `${value} - ${profile.siteName}`);
@@ -63,20 +69,6 @@ const defaultSchema = [
   },
 ];
 
-// The header pages are rendered in the background as soon as a page loads, so tapping a tab opens it instantly.
-// Other internal links are rendered when the pointer heads for them. Links opted out of prefetching (the CV, the
-// language switcher, whose ?lang= page would save that language) are left alone.
-const headerPages = ["/", "/projects/", "/work/", "/education/", "/blog/"].filter((href) => href !== Astro.url.pathname);
-const speculationRules = {
-  prerender: [
-    { urls: headerPages, eagerness: "eager" },
-    {
-      where: { and: [{ href_matches: "/*" }, { not: { selector_matches: '[data-astro-prefetch="false"]' } }] },
-      eagerness: "moderate",
-    },
-  ],
-};
-
 const schemaItems = Array.isArray(schema) ? schema : [schema];
 const jsonLd = {
   "@context": "https://schema.org",
@@ -85,7 +77,7 @@ const jsonLd = {
 ---
 
 <!doctype html>
-<html lang={initialLanguage} data-page-language={lang}>
+<html lang={initialLanguage} data-page-language={lang} class:list={{ "view-open": view }}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -101,25 +93,20 @@ const jsonLd = {
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="alternate" type="application/rss+xml" title={`${profile.siteName} RSS`} href="/rss.xml" />
     <meta name="theme-color" content="#050e20" />
-    {Astro.url.pathname === "/" && (
+    {board && <script is:inline>document.documentElement.classList.add("board");</script>}
+    {board && !view && (
       <script is:inline>
-        // Keep the first paint blank only on arrivals and reloads at the top.
+        // The intro plays on arrivals and reloads. The page stays blank until it starts.
         const visit = performance.getEntriesByType("navigation")[0]?.type;
         const preview = new URLSearchParams(location.search).has("intro");
         const arrival = visit === "navigate" && (preview || !document.referrer.startsWith(location.origin + "/"));
-        if ((arrival || visit === "reload") && !location.hash && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if ((arrival || visit === "reload") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           document.documentElement.classList.add("booting");
           // Leave the page usable even if the animation module never loads.
           setTimeout(() => document.documentElement.classList.remove("booting"), 1800);
         }
       </script>
     )}
-    <!-- Inline so the next page opts in to the transition even when it renders before the stylesheet arrives. -->
-    <style is:inline>
-      @view-transition {
-        navigation: auto;
-      }
-    </style>
     <script is:inline>
       // Pick the language before first paint: ?lang=, then a single-language page, then the saved choice, then Finnish.
       (() => {
@@ -161,108 +148,14 @@ const jsonLd = {
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageUrl} />
     <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
-    <script is:inline type="speculationrules" set:html={JSON.stringify(speculationRules)}></script>
   </head>
   <body>
     <Header languageHrefs={languageHrefs} />
     <slot />
-    <Footer />
     <script>
-      type Locale = "en" | "fi";
-
-      const applyLanguage = (language: string | undefined) => {
-        if (language !== "en" && language !== "fi") return;
-
-        const root = document.documentElement;
-        root.lang = language;
-        root.dataset.preferredLanguage = language;
-
-        const title = document.querySelector<HTMLTitleElement>("title");
-        const localizedTitle = title?.getAttribute(`data-title-${language}`);
-        if (localizedTitle) document.title = localizedTitle;
-
-        document.querySelectorAll("[data-language-choice]").forEach((link) => {
-          if (link.getAttribute("data-language-choice") === language) {
-            link.setAttribute("aria-current", "true");
-          } else {
-            link.removeAttribute("aria-current");
-          }
-        });
-
-        document.querySelectorAll("[data-language-aria-en][data-language-aria-fi]").forEach((element) => {
-          const localizedLabel = element.getAttribute(`data-language-aria-${language}`);
-          if (localizedLabel) element.setAttribute("aria-label", localizedLabel);
-        });
-
-        document.querySelectorAll("[data-language-href-en][data-language-href-fi]").forEach((element) => {
-          const localizedHref = element.getAttribute(`data-language-href-${language}`);
-          if (localizedHref) element.setAttribute("href", localizedHref);
-        });
-      };
-
-      applyLanguage(document.documentElement.dataset.preferredLanguage);
-
-      // A page rendered in the background may predate a language switch on the previous page.
-      document.addEventListener("prerenderingchange", () => {
-        if (document.documentElement.dataset.pageLanguage) return;
-
-        try {
-          applyLanguage(window.localStorage.getItem("preferredLanguage") ?? undefined);
-        } catch {
-          // Without storage the page keeps the language it was rendered with.
-        }
-      });
-
-      document.querySelectorAll<HTMLAnchorElement>("[data-language-choice]").forEach((link) => {
-        link.addEventListener("click", (event) => {
-          const language = link.getAttribute("data-language-choice") as Locale;
-
-          try {
-            window.localStorage.setItem("preferredLanguage", language);
-          } catch {
-            // Without storage the choice lasts until the next page load.
-          }
-
-          // Pages that render both languages switch in place; single-language pages follow the link.
-          if (link.hasAttribute("data-language-in-place")) {
-            event.preventDefault();
-            applyLanguage(language);
-          }
-        });
-      });
-
-      document.querySelectorAll<HTMLAnchorElement>('a[aria-current="page"]').forEach((link) => {
-        link.addEventListener("click", (event) => {
-          const targetUrl = new URL(link.href, window.location.href);
-
-          if (
-            targetUrl.origin === window.location.origin &&
-            targetUrl.pathname === window.location.pathname &&
-            targetUrl.search === window.location.search &&
-            targetUrl.hash === window.location.hash
-          ) {
-            event.preventDefault();
-          }
-        });
-      });
+      import "../language";
     </script>
-    <script is:inline>
-      // Pages rendered in the background only count as a visit once they are actually opened.
-      (() => {
-        const loadAnalytics = () => {
-          const script = document.createElement("script");
-          script.defer = true;
-          script.src = "https://static.cloudflareinsights.com/beacon.min.js";
-          script.dataset.cfBeacon = '{"token": "48f8ea752d46437b91a38bb5742611b4"}';
-          document.body.append(script);
-        };
-
-        if (document.prerendering) {
-          document.addEventListener("prerenderingchange", loadAnalytics, { once: true });
-        } else {
-          loadAnalytics();
-        }
-      })();
-    </script>
+    {board && <script>import "../board";</script>}
+    <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "48f8ea752d46437b91a38bb5742611b4"}'></script>
   </body>
 </html>

@@ -1,8 +1,7 @@
 ---
 import { render } from "astro:content";
-import DetailBackNav from "./DetailBackNav.astro";
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { getBackgroundSlug } from "../utils";
+import T from "./T.astro";
+import View from "./View.astro";
 import {
   backgroundLocales,
   getPreferredBackgroundEntry,
@@ -47,7 +46,6 @@ const renderedEntries = (
 const backgroundCopy = {
   en: {
     officialSite: "Official site",
-    back: { work: "Back to work history", education: "Back to studies" },
     workTitle: "Role",
     educationTitle: "Degree",
     periodTitle: "Period",
@@ -55,13 +53,17 @@ const backgroundCopy = {
   },
   fi: {
     officialSite: "Virallinen sivusto",
-    back: { work: "Takaisin työuraan", education: "Takaisin opintoihin" },
     workTitle: "Rooli",
     educationTitle: "Tutkinto",
     periodTitle: "Aika",
     detailsTitle: "Kohokohdat",
   },
 };
+
+const back = {
+  work: { en: "Back to work history", fi: "Takaisin työuraan" },
+  education: { en: "Back to studies", fi: "Takaisin opintoihin" },
+}[kind];
 
 const schema = {
   "@type": kind === "education" ? "CollegeOrUniversity" : "Organization",
@@ -71,60 +73,49 @@ const schema = {
 };
 ---
 
-<BaseLayout title={entry.data.organization} description={entry.data.summary} image={entry.data.logo} schema={schema}>
-  <main>
-    <DetailBackNav sectionHref={`/${kind}/`} sectionLabel={backgroundCopy.en.back[kind]} sectionLabelFi={backgroundCopy.fi.back[kind]} />
-    <article class="background-detail-article">
-      <header class="about-detail-hero section-shell">
-        <div>
-          <h1>{entry.data.organization}</h1>
-          {renderedEntries.map(({ locale, entry: localizedEntry }) => (
-            <p data-language-block={locale}>{localizedEntry.data.summary}</p>
-          ))}
-          <div class="hero-actions">
-            <a class="button" href={entry.data.url} target="_blank" rel="noreferrer">
-              <span data-language-copy="en">{backgroundCopy.en.officialSite}</span>
-              <span data-language-copy="fi">{backgroundCopy.fi.officialSite}</span>
-            </a>
-          </div>
-        </div>
-        <img
-          class:list={["about-detail-logo", entry.data.logo.includes("clevoy") && "about-detail-logo-wide"]}
-          src={entry.data.logo}
-          alt=""
-          style={`view-transition-name: vt-org-${kind}-${getBackgroundSlug(entry.data)};`}
-        />
-      </header>
-
-      <section class="section-shell background-summary-section">
-        {renderedEntries.map(({ locale, entry: localizedEntry, Content }) => (
-          <div class="background-summary" data-language-block={locale}>
-            <dl class="background-summary-list">
-              <div>
-                <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
-                <dd>{localizedEntry.data.role}</dd>
-              </div>
-              <div>
-                <dt>{backgroundCopy[locale].periodTitle}</dt>
-                <dd>{localizedEntry.data.period}</dd>
-              </div>
-            </dl>
-            {localizedEntry.data.details.length > 0 && (
-              <>
-                <h2>{backgroundCopy[locale].detailsTitle}</h2>
-                <ul class="feature-list">
-                  {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
-                </ul>
-              </>
-            )}
-            {hasWriteup(localizedEntry) && (
-              <div class="post-body">
-                <Content />
-              </div>
-            )}
-          </div>
+<View title={entry.data.organization} description={entry.data.summary} image={entry.data.logo} schema={schema} back={{ href: `/${kind}/`, label: back }}>
+  <header class="view-top background-top">
+    <div>
+      <h1 data-morph>{entry.data.organization}</h1>
+      <div class="rise">
+        {renderedEntries.map(({ locale, entry: localizedEntry }) => (
+          <p class="view-lede" data-language-block={locale}>{localizedEntry.data.summary}</p>
         ))}
-      </section>
-    </article>
-  </main>
-</BaseLayout>
+        <div class="hero-actions">
+          <a class="button" href={entry.data.url} target="_blank" rel="noreferrer">
+            <T text={{ en: backgroundCopy.en.officialSite, fi: backgroundCopy.fi.officialSite }} />
+          </a>
+        </div>
+      </div>
+    </div>
+    <img class="background-logo rise" src={entry.data.logo} alt="" />
+  </header>
+
+  {renderedEntries.map(({ locale, entry: localizedEntry, Content }) => (
+    <section class="post-column rise" data-language-block={locale}>
+      <dl class="background-summary-list">
+        <div>
+          <dt>{kind === "work" ? backgroundCopy[locale].workTitle : backgroundCopy[locale].educationTitle}</dt>
+          <dd>{localizedEntry.data.role}</dd>
+        </div>
+        <div>
+          <dt>{backgroundCopy[locale].periodTitle}</dt>
+          <dd>{localizedEntry.data.period}</dd>
+        </div>
+      </dl>
+      {localizedEntry.data.details.length > 0 && (
+        <>
+          <h2>{backgroundCopy[locale].detailsTitle}</h2>
+          <ul class="feature-list">
+            {localizedEntry.data.details.map((detail) => <li>{detail}</li>)}
+          </ul>
+        </>
+      )}
+      {hasWriteup(localizedEntry) && (
+        <div class="post-body">
+          <Content />
+        </div>
+      )}
+    </section>
+  ))}
+</View>

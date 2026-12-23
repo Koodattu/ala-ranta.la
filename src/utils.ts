@@ -45,14 +45,19 @@ export const assetPath = (path: string) => encodeURI(path).replaceAll("'", "%27"
 export const projectImagePath = (project: Project) =>
   assetPath(project.image ?? `/images/${project.title.toLowerCase().replaceAll(" ", "-")}.webp`);
 
+/** Widths the screenshots are resized to: on a cartridge and on the project page. */
+export const shotWidths = [640, 1400] as const;
+
+// The dev server wants the site's trailing slash here too; a build writes plain files.
+export const projectShotPath = (project: Project, width: (typeof shotWidths)[number]) =>
+  `/images/${width}/${getProjectSlug(project)}.webp${import.meta.env.DEV ? "/" : ""}`;
+
 export const formatDateForLocale = (date: Date, locale: "en" | "fi" = "en") =>
   new Intl.DateTimeFormat(locale === "fi" ? "fi-FI" : "en", {
     year: "numeric",
     month: "long",
     day: "numeric",
   }).format(date);
-
-export const formatDate = (date: Date) => formatDateForLocale(date, "en");
 
 export const sortNewestProjects = (projects: Project[]) =>
   projects

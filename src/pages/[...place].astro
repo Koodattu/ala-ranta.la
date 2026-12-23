@@ -1,0 +1,14 @@
+---
+// Every stop on the board has its own address, and all of them render the same board.
+import Board from "../components/Board.astro";
+import { places, type Place } from "../data/places";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+export const getStaticPaths = () => places.map((place) => ({ params: { place: place.path.slice(1, -1) || undefined }, props: { place } }));
+
+const { place } = Astro.props as { place: Place };
+---
+
+<BaseLayout title={place.title} description={place.description}>
+  <main><Board at={place.path} /></main>
+</BaseLayout>

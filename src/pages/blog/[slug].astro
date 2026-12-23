@@ -1,7 +1,7 @@
 ---
 import { getCollection, render, type CollectionEntry } from "astro:content";
-import BaseLayout from "../../layouts/BaseLayout.astro";
 import TechTag from "../../components/TechTag.astro";
+import View from "../../components/View.astro";
 import {
   blogLocales,
   getBlogPostHref,
@@ -64,7 +64,7 @@ const schema = {
 };
 ---
 
-<BaseLayout
+<View
   title={post.data.title}
   description={post.data.description}
   image={image}
@@ -74,24 +74,22 @@ const schema = {
   alternates={alternates}
   xDefaultHref={languageHrefs.en}
   languageHrefs={languageHrefs}
+  back={{ href: "/blog/", label: { en: "Back to blog", fi: "Takaisin blogiin" } }}
 >
-  <main>
-    <article class="blog-post">
-      <header class="post-hero section-shell">
-        <p class="meta">
-          <span>{postCopy.published} {formatDateForLocale(post.data.pubDate, locale)}</span>
-          {updatedDate && <span>{postCopy.updated} {formatDateForLocale(updatedDate, locale)}</span>}
-        </p>
-        <h1>{post.data.title}</h1>
-        <p>{post.data.description}</p>
-        <div class="tag-list">
-          {post.data.tags.map((tag) => <TechTag tag={tag} muted />)}
-        </div>
-      </header>
-
-      <div class="post-body section-shell">
-        <Content />
+  <header class="view-top">
+    <h1 data-morph>{post.data.title}</h1>
+    <div class="rise">
+      <p class="view-lede">{post.data.description}</p>
+      <p class="meta">
+        <span>{postCopy.published} {formatDateForLocale(post.data.pubDate, locale)}</span>
+        {updatedDate && <span>{postCopy.updated} {formatDateForLocale(updatedDate, locale)}</span>}
+      </p>
+      <div class="tag-list">
+        {post.data.tags.map((tag) => <TechTag tag={tag} />)}
       </div>
-    </article>
-  </main>
-</BaseLayout>
+    </div>
+  </header>
+  <div class="post-body post-column rise">
+    <Content />
+  </div>
+</View>

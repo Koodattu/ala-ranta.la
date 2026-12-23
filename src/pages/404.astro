@@ -3,7 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import T from "../components/T.astro";
 ---
 
-<BaseLayout title={{ en: "Page not found", fi: "Sivua ei löytynyt" }} description="The requested page could not be found." noIndex>
+<BaseLayout title={{ en: "Page not found", fi: "Sivua ei löytynyt" }} description="The requested page could not be found." noIndex board={false}>
   <main>
     <section class="page-hero section-shell not-found">
       <h1><T text={{ en: "Page not found", fi: "Sivua ei löytynyt" }} /></h1>

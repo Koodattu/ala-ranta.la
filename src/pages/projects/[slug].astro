@@ -1,24 +1,13 @@
 ---
 import { getCollection, getEntry, render } from "astro:content";
 import { getBlogPostHref, getBlogPostHrefForLocale, groupBlogPostTranslations } from "../../blog";
-import DetailBackNav from "../../components/DetailBackNav.astro";
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import T from "../../components/T.astro";
+import View from "../../components/View.astro";
 import projectsData from "../../data/projects.json";
-import {
-  getProjectSlug,
-  projectImagePath,
-  sortNewestProjects,
-  type Project,
-} from "../../utils";
+import { getProjectSlug, projectImagePath, projectShotPath, type Project } from "../../utils";
 
-export function getStaticPaths() {
-  const projects = sortNewestProjects(projectsData.projects as Project[]);
-
-  return projects.map((project) => ({
-    params: { slug: getProjectSlug(project) },
-    props: { project },
-  }));
-}
+export const getStaticPaths = () =>
+  (projectsData.projects as Project[]).map((project) => ({ params: { slug: getProjectSlug(project) }, props: { project } }));
 
 const { project } = Astro.props as { project: Project };
 const image = projectImagePath(project);
@@ -37,7 +26,6 @@ const actions = [
   { label: { en: "Blog", fi: "Blogi" }, href: blogHrefs?.fi ?? project.blog, hrefs: blogHrefs, external: false, className: "button" },
   { label: { en: "Demo", fi: "Demo" }, href: project.demo, external: true, className: "button" },
 ];
-const featuresFi = project.featuresFi ?? project.features;
 const slug = getProjectSlug(project);
 const writeups = (
   await Promise.all(
@@ -59,71 +47,47 @@ const schema = {
 };
 ---
 
-<BaseLayout title={project.title} description={project.description} image={image} schema={schema}>
-  <main>
-    <DetailBackNav sectionHref="/projects/" sectionLabel="Back to projects" sectionLabelFi="Takaisin projekteihin" />
-    <article>
-      <header class="project-detail-hero section-shell">
-        <div>
-          <p class="meta">{project.year}</p>
-          <h1>{project.title}</h1>
-          <div class="project-detail-description">
-            <p data-language-block="en">{project.description}</p>
-            <p data-language-block="fi">{project.descriptionFi ?? project.description}</p>
-          </div>
-          <div class="hero-actions">
-            {actions.filter((action) => action.href).map((action) => (
-              <a
-                class={action.className}
-                href={action.href}
-                data-language-href-en={action.hrefs?.en}
-                data-language-href-fi={action.hrefs?.fi}
-                target={action.external ? "_blank" : undefined}
-                rel={action.external ? "noreferrer" : undefined}
-              >
-                <span data-language-copy="en">{action.label.en}</span>
-                <span data-language-copy="fi">{action.label.fi}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-        <img src={image} alt={`${project.title} preview`} style={`view-transition-name: vt-project-${slug};`} />
-      </header>
+<View
+  title={project.title}
+  description={project.description}
+  image={image}
+  schema={schema}
+  back={{ href: "/projects/", label: { en: "Back to projects", fi: "Takaisin projekteihin" } }}
+>
+  <header class="project-top">
+    <!-- The small picture is already on the cartridge, so there is something to show right away. -->
+    <img class="project-shot" data-morph src={projectShotPath(project, 1400)} alt={`${project.title} preview`} style={`background-image:url("${projectShotPath(project, 640)}")`} />
+    <div class="rise">
+      <p class="meta">{project.year}</p>
+      <h1>{project.title}</h1>
+      <p class="view-lede"><T text={{ en: project.description, fi: project.descriptionFi ?? project.description }} /></p>
+      <div class="hero-actions">
+        {actions.filter((action) => action.href).map((action) => (
+          <a
+            class={action.className}
+            href={action.href}
+            data-language-href-en={action.hrefs?.en}
+            data-language-href-fi={action.hrefs?.fi}
+            target={action.external ? "_blank" : undefined}
+            rel={action.external ? "noreferrer" : undefined}
+          ><T text={action.label} /></a>
+        ))}
+      </div>
+    </div>
+  </header>
 
-      {writeups.length > 0 && (
-        <section class="section-shell split-section">
-          <div class="sticky-heading">
-            <h2>
-              <span data-language-copy="en">About the project</span>
-              <span data-language-copy="fi">Projektista</span>
-            </h2>
-          </div>
-          <div class="prose-block">
-            {writeups.map(({ language, Content }) => (
-              <div class="post-body" data-language-block={language}>
-                <Content />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+  {writeups.length > 0 && (
+    <section class="rise split">
+      <h2><T text={{ en: "About the project", fi: "Projektista" }} /></h2>
+      <div>{writeups.map(({ language, Content }) => <div class="post-body" data-language-block={language}><Content /></div>)}</div>
+    </section>
+  )}
 
-      <section class="section-shell split-section">
-        <div class="sticky-heading">
-          <h2>
-            <span data-language-copy="en">What it does</span>
-            <span data-language-copy="fi">Mitä se tekee</span>
-          </h2>
-        </div>
-        <div class="prose-block">
-          <ul class="feature-list" data-language-block="en">
-            {project.features.map((feature) => <li>{feature}</li>)}
-          </ul>
-          <ul class="feature-list" data-language-block="fi">
-            {featuresFi.map((feature) => <li>{feature}</li>)}
-          </ul>
-        </div>
-      </section>
-    </article>
-  </main>
-</BaseLayout>
+  <section class="rise split">
+    <h2><T text={{ en: "What it does", fi: "Mitä se tekee" }} /></h2>
+    <div>
+      <ul class="feature-list" data-language-block="en">{project.features.map((feature) => <li>{feature}</li>)}</ul>
+      <ul class="feature-list" data-language-block="fi">{(project.featuresFi ?? project.features).map((feature) => <li>{feature}</li>)}</ul>
+    </div>
+  </section>
+</View>

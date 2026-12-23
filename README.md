@@ -15,7 +15,8 @@ This repository contains the Astro version of my personal portfolio. The site is
 
 - Framework: [Astro](https://astro.build/)
 - Content: Markdown blog posts in `src/content/blog`
-- Styling: plain CSS in `src/styles/global.css`
+- Styling: plain CSS in `src/styles`
+- Main pages: one circuit board, laid out in `src/data/places.ts`, rendered by `src/components/Board.astro`, and moved around by `src/board`
 - Hosting target: static hosting through GitHub Pages or Cloudflare Pages
 - Generated output: `dist/`
 

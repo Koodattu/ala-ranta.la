@@ -1,5 +1,4 @@
-type Point = { x: number; y: number };
-type Light = Point & { radius: number };
+export type Point = { x: number; y: number };
 type Trace = {
   index: number;
   path: Path2D;
@@ -8,9 +7,7 @@ type Trace = {
   start: Point;
   axis: Point;
   length: number;
-  bottom: boolean;
   delay: number;
-  cabin?: Light;
 };
 
 // Three bands from the centerline to the diagonal, mirrored around the photos.
@@ -21,7 +18,12 @@ const pattern: Pattern = [
   [[4.7, 2.5], [10, 2.5], [16, 2.5], [22, 2.5]],
   [[3.8, 4], [9, 5], [15, 6], [22, 8]],
 ];
-const lanes = 5;
+// The same around a chip, for places without portraits to hide the fan behind.
+const chipPattern: Pattern = [
+  [[6.6, 1], [11, -1], [16, 2], [22, -2], [29, 2], [37, -2]],
+  [[5.7, 2.5], [11, 3], [17, 3], [24, 4], [32, 4]],
+  [[4.8, 4], [10, 5], [16, 6], [23, 8], [31, 8]],
+];
 const launchGroups = 5;
 
 // Colors of the current. Cooling stops are ages in milliseconds: the head can
@@ -63,7 +65,7 @@ const coolTime = look.cooling[look.cooling.length - 1][0];
 
 // Below the portrait, spread the bands into separate corridors. Keep their
 // bends inside each margin even when the portrait is off-center.
-function toFooter(side: number, height: number, direction: number): Pattern {
+function spread(side: number, height: number, direction: number): Pattern {
   const room = Math.max(0, side - 3.5);
   return [0.09, 0.46, 0.92].map((share, group) => {
     const distance = share * room;
@@ -97,9 +99,8 @@ function pointAt(points: Point[], axis: Point, distance: number) {
   return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, i };
 }
 
-// Position where a trace leaves a circle around its start.
-function pointOnCircle(points: Point[], radius: number) {
-  const [o] = points;
+// Position where a trace leaves a circle.
+function pointOnCircle(points: Point[], o: Point, radius: number) {
   const i = points.findIndex(p => Math.hypot(p.x - o.x, p.y - o.y) >= radius);
   if (i < 1) return;
   const a = points[i - 1];
@@ -113,30 +114,28 @@ function pointOnCircle(points: Point[], radius: number) {
   return { x: a.x + dx * step, y: a.y + dy * step };
 }
 
-function routeBoard(width: number, height: number, origin: Point, band: number, cabin: Light, text: DOMRect[]) {
+type Source = {
+  /** The unit of the bends, and the distance between lanes. */
+  band: number;
+  pitch: number;
+  /** How many lanes run side by side. */
+  lanes: number;
+  /** Half the side of the chip that the traces leave from the pins of. */
+  chip?: number;
+  /** Directions to leave free, as `sector` below. */
+  skip?: number[];
+};
+
+export function routeBoard(width: number, height: number, origin: Point, { band, pitch, lanes, chip = 0, skip = [] }: Source, text: DOMRect[] = []) {
   const traces: Trace[] = [];
   let drawing = "";
-  let connection = "";
   let pads = "";
-  let returnIndex = 0;
-  const pitch = band / lanes;
+  const widest = pitch * lanes * pattern.length;
 
-  // Leave room for one final 45° turn. Route the nearest bundle through
-  // the cabin so the pulse follows a real trace on both sides of the lake.
-  const target = (cabin.y - origin.y) / band;
-  const down = [1, -1].map(dx => {
-    const side = dx > 0 ? width - origin.x : origin.x;
-    return toFooter(side / band, target - 6 - width * 0.18 / band, dx);
-  });
-  const bundles = down.flatMap((groups, i) => groups.map((bends, group) => {
-    const center = bends.reduce((v, [, shift]) => v + shift, group + 0.5);
-    const shift = (cabin.x - origin.x) / band * (i === 0 ? 1 : -1) - center;
-    return { bends, shift };
-  }));
-  const closest = bundles.reduce((a, b) => Math.abs(a.shift) < Math.abs(b.shift) ? a : b);
-  closest.bends.push([target - Math.abs(closest.shift) - 2.5, closest.shift]);
+  const down = [1, -1].map(dx => spread((dx > 0 ? width - origin.x : origin.x) / band, (height - origin.y) / band, dx));
 
   for (let sector = 0; sector < 8; sector++) {
+    if (skip.includes(sector)) continue;
     const vertical = sector % 2 === 1;
     const dx = sector & 2 ? -1 : 1;
     const dy = sector & 4 ? -1 : 1;
@@ -146,21 +145,31 @@ function routeBoard(width: number, height: number, origin: Point, band: number, 
     const end = vertical ? verticalEdge : horizontalEdge;
     const side = vertical ? horizontalEdge : verticalEdge;
 
-    const bottom = vertical && dy > 0;
-    const layout = bottom ? down[dx > 0 ? 0 : 1] : pattern;
+    const bottom = !chip && vertical && dy > 0;
+    const layout = chip ? chipPattern : bottom ? down[dx > 0 ? 0 : 1] : pattern;
     for (const [group, bends] of layout.entries()) {
-      if (bends === closest.bends) returnIndex = traces.length + Math.floor(lanes / 2);
       for (let lane = 0; lane < lanes; lane++) {
-        const points = [origin];
+        const points = chip ? [] : [origin];
         const lineTo = (u: number, v: number) => {
           points.push({ x: origin.x + dx * (vertical ? v : u), y: origin.y + dy * (vertical ? u : v) });
         };
 
         const offset = (lane + 0.5) * pitch;
-        let v = group * band + offset;
+        let v = group * pitch * lanes + offset;
         let length = end;
-        // Finish fanning out behind the shoulders so the exposed runs stay parallel.
-        lineTo(1.5 * band + v / 2, v);
+        if (chip && v > side - 4) continue;
+        if (chip) {
+          // Out of the pins, then fanning out to the full distance between lanes.
+          const pin = (v / widest) * chip * 0.9;
+          const turn = Math.min(end, chip + 7 + (widest - v) * 0.35);
+          lineTo(chip, pin);
+          lineTo(turn, pin);
+          if (turn + v - pin < end) lineTo(turn + v - pin, v);
+          else v = pin + end - turn;
+        } else {
+          // Finish fanning out behind the shoulders so the exposed runs stay parallel.
+          lineTo(1.5 * band + v / 2, v);
+        }
         for (const [at, shift] of bends) {
           // Offset the corner by tan(22.5°) to keep the gap constant at 45°.
           const stagger = bottom ? 0 : (dx * 0.26 + dy * 0.13) * (group === 2 ? 0.5 : 1);
@@ -183,11 +192,11 @@ function routeBoard(width: number, height: number, origin: Point, band: number, 
         // the board thins out with distance. The middle lane always runs on.
         const depth = Math.min(lane, lanes - 1 - lane);
         const scatter = noise(sector * 15 + group * 5 + lane);
-        const cut = (bottom ? 9 + depth * 22 + scatter * 34 : 6 + depth * 4.5 + scatter * 4.5) * band;
+        const cut = (chip ? 9 + depth * 11 + scatter * 26 : bottom ? 9 + depth * 22 + scatter * 34 : 6 + depth * 4.5 + scatter * 4.5) * band;
         let via: Point | undefined;
-        if (depth < (lanes - 1) / 2 && bends !== closest.bends && cut < length - band) {
+        if (depth < (lanes - 1) / 2 && cut < length - band) {
           length = cut;
-          const end = pointAt(points, axis, cut)!;
+          const end = pointAt(points, axis, cut - chip)!;
           via = { x: end.x, y: end.y };
           points.splice(end.i, Infinity, via);
         }
@@ -212,14 +221,11 @@ function routeBoard(width: number, height: number, origin: Point, band: number, 
         const hidden = text.some(r => x > r.left - pitch && x < r.right + pitch && y > r.top - pitch && y < r.bottom + pitch);
         if (hidden) drawing += ring;
         else pads += ring;
-        if (bends === closest.bends) connection += data;
-        traces.push({ index: traces.length, path: new Path2D(data + ring), points, via, start: origin, axis, length, bottom, delay });
+        traces.push({ index: traces.length, path: new Path2D(data + ring), points, via, start: origin, axis, length, delay });
       }
     }
   }
-  const returnTrace = traces[returnIndex];
-  returnTrace.cabin = cabin;
-  return { traces, drawing, connection, pads, returnTrace, weight: pitch * 0.36 };
+  return { traces, drawing, pads, weight: pitch * 0.36 };
 }
 
 function heat(gradient: CanvasGradient, reach: (age: number) => number) {
@@ -256,40 +262,119 @@ function flash(age: number, duration: number) {
   return age < 0 ? Math.max(0, 1 + age / 90) : Math.max(0, 1 - age / duration) ** 2;
 }
 
+const travel = 2300;
+
+export type Lit = Pick<Trace, "path" | "points" | "via" | "delay">;
+
+/** Current bursting out along traces and cooling behind the front, everywhere at once. */
+export class Wave {
+  static readonly time = travel + coolTime;
+  private readonly feather: number;
+  readonly spread: number;
+  private readonly groups = Array.from({ length: launchGroups }, () => new Path2D());
+  private readonly whole = new Path2D();
+  private readonly reached = new Map<Lit, number>();
+
+  constructor(readonly origin: Point, private readonly traces: Lit[], private readonly reach: number, private readonly weight: number) {
+    this.feather = Math.min(230, reach * 0.3);
+    this.spread = this.feather * 0.6;
+    for (const trace of traces) {
+      this.groups[trace.delay].addPath(trace.path);
+      this.whole.addPath(trace.path);
+    }
+  }
+
+  // Burst out, then ease off towards the edges of the screen.
+  front(elapsed: number) {
+    const t = Math.max(0, elapsed / travel);
+    return (this.reach + this.feather + this.spread) * (t < 1 ? t * (1.6 - 0.6 * t) : 1 + (t - 1) * 0.4);
+  }
+
+  /** When the front gets to a distance. */
+  when(distance: number) {
+    let time = 0;
+    while (time < travel && this.front(time) - this.spread < distance) time += 20;
+    return time;
+  }
+
+  /** Darkness beyond the front, for a board that hasn't been on yet. */
+  cover(ctx: CanvasRenderingContext2D, elapsed: number, width: number, height: number, color: string) {
+    const { x, y } = this.origin;
+    const edge = Math.max(1, this.front(elapsed) - this.spread);
+    const cover = ctx.createRadialGradient(x, y, Math.max(0, edge - this.feather), x, y, edge);
+    cover.addColorStop(0, "transparent");
+    cover.addColorStop(1, color);
+    ctx.fillStyle = cover;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  draw(ctx: CanvasRenderingContext2D, elapsed: number, size: number) {
+    const { origin, spread, weight } = this;
+    const { x, y } = origin;
+    const front = (time: number) => this.front(time);
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.globalCompositeOperation = "lighter";
+    shine(ctx, origin, size, 0.75 * flash(elapsed, 950));
+    const glow = (path: Path2D, lag: number) => {
+      const radius = front(elapsed) - lag;
+      if (radius <= 0) return;
+      const gradient = ctx.createRadialGradient(x, y, radius, x, y, 0);
+      ctx.strokeStyle = heat(gradient, age => 1 - Math.max(0, front(elapsed - age) - lag) / radius);
+      ctx.stroke(path);
+    };
+    // Bloom is one wide, faint pass over the whole board. Every stroke here
+    // covers the screen, so their number decides the frame rate.
+    ctx.lineWidth = weight * 3.4;
+    ctx.globalAlpha = 0.1;
+    glow(this.whole, spread);
+    ctx.lineWidth = weight;
+    ctx.globalAlpha = 0.8;
+    for (const [i, path] of this.groups.entries()) glow(path, spread * i / (launchGroups - 1));
+    for (const trace of this.traces) {
+      const radius = front(elapsed) - spread * trace.delay / (launchGroups - 1);
+      const head = radius > 0 && pointOnCircle(trace.points, origin, radius);
+      if (head) shine(ctx, head, weight * 7, 0.9);
+      else if (trace.via && radius > 0) {
+        if (!this.reached.has(trace)) this.reached.set(trace, elapsed);
+        shine(ctx, trace.via, weight * 10, flash(elapsed - this.reached.get(trace)!, 1100));
+      }
+    }
+    ctx.restore();
+  }
+}
+
 type Pulse = { trace: Trace; started: number; speed: number; inward: boolean };
 
-function drawPulse(ctx: CanvasRenderingContext2D, pulse: Pulse, now: number, top: number, bottom: number) {
+function drawPulse(ctx: CanvasRenderingContext2D, pulse: Pulse, now: number) {
   const { trace, started, speed, inward } = pulse;
   const { axis, start, length } = trace;
   const distance = (now - started) * speed;
-  if (distance <= 0) return false;
+  if (distance <= 0) return;
   const position = inward ? length - distance : distance;
   const x = start.x + axis.x * position;
   const y = start.y + axis.y * position;
   const tail = (inward ? -1 : 1) * coolTime * speed;
-  // Don't repaint the viewport for light travelling far above or below it.
-  if (trace.bottom) {
-    if (Math.max(y, y - tail) < top || Math.min(y, y - tail) > bottom) return false;
-  } else if (start.y + length < top) return false;
   ctx.strokeStyle = heat(ctx.createLinearGradient(x, y, x - axis.x * tail, y - axis.y * tail), age => age / coolTime);
   ctx.stroke(trace.path);
   const head = pointAt(trace.points, axis, position);
   if (head && position > 0) shine(ctx, head, ctx.lineWidth * 7, 1);
   if (trace.via) shine(ctx, trace.via, ctx.lineWidth * 9, flash(inward ? distance / speed : (distance - length) / speed, 900));
-  if (trace.cabin) shine(ctx, trace.cabin, trace.cabin.radius, 0.75 * flash((y - trace.cabin.y) / (inward ? -speed : speed), 1400));
-  return true;
 }
 
-function illuminate(gradient: SVGRadialGradientElement, { x, y, radius }: Light) {
-  gradient.setAttribute("cx", String(x));
-  gradient.setAttribute("cy", String(y));
-  gradient.setAttribute("r", String(radius));
-}
+type Hooks = {
+  /** Before measuring: everything must be in its place on the screen. */
+  settle: () => void;
+  /** The traces that run on past the edge of the screen, and the width of their lines. */
+  drawn: (traces: Point[][], weight: number) => void;
+};
 
-async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
+export async function powerOn({ settle, drawn }: Hooks) {
+  const home = document.querySelector<HTMLElement>(".home")!;
+  const board = home.querySelector<SVGSVGElement>(".circuit-traces")!;
+  const lights = home.querySelector<HTMLCanvasElement>(".circuit-lights")!.getContext("2d")!;
   const root = document.documentElement;
-  const stack = document.querySelector<HTMLElement>(".photo-stack")!;
-  const shore = document.querySelector<HTMLImageElement>(".lakeshore")!;
+  const stack = home.querySelector<HTMLElement>(".photo-stack")!;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const background = getComputedStyle(root).getPropertyValue("--bg").trim();
   const animations: Animation[] = [];
@@ -298,52 +383,53 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
   let density = 1;
   let width = 0;
   let height = 0;
-  let near: Trace[] = [];
-  let long: Trace[] = [];
-  let returnTrace: Trace;
+  let origin: Point = { x: 0, y: 0 };
+  let size = 0;
+  let traces: Trace[] = [];
+  let awake = true;
   let pulses: Pulse[] = [];
   let copy = { x: 0, y: 0, width: 1, height: 1 };
-  let nextLocal = 0;
-  let nextLong = 0;
+  let next = 0;
   let entrance: ((now: number) => boolean) | undefined;
+  let quiet = () => {};
+  const settled = new Promise<void>((resolve) => { quiet = resolve; });
 
-  if (root.classList.contains("booting")) {
-    await Promise.allSettled([...stack.querySelectorAll("img")].map(img => img.decode()));
+  if (root.classList.contains("booting") && home.classList.contains("here")) {
+    // Browsers may never finish decoding pictures on a page that is still hidden.
+    await Promise.race([
+      Promise.allSettled([...stack.querySelectorAll("img")].map(img => img.decode())),
+      new Promise(resolve => setTimeout(resolve, 300)),
+    ]);
   }
 
-  function send(routes: Trace[], now: number, inward: boolean) {
-    const count = Math.random() < 0.7 ? 1 : Math.min(lanes, Math.random() < 0.6 ? 2 : 3);
-    const bundle = Math.floor(Math.random() * routes.length / lanes);
-    const first = bundle * lanes + Math.floor(Math.random() * (lanes - count + 1));
+  function send(now: number, inward: boolean) {
+    const count = Math.random() < 0.7 ? 1 : Math.min(5, Math.random() < 0.6 ? 2 : 3);
+    const bundle = Math.floor(Math.random() * traces.length / 5);
+    const first = bundle * 5 + Math.floor(Math.random() * (5 - count + 1));
     const speed = 0.31 + Math.random() * 0.13;
     for (let i = 0; i < count; i++) {
-      pulses.push({ trace: routes[first + i], started: now + i * 95, speed: speed * (1 - 0.045 * i), inward });
+      pulses.push({ trace: traces[first + i], started: now + i * 95, speed: speed * (1 - 0.045 * i), inward });
     }
   }
 
   function tick(now: number) {
-    const top = window.scrollY;
-    lights.setTransform(density, 0, 0, density, 0, -top * density);
-    if (painted) lights.clearRect(0, top, width, height);
+    if (painted) lights.clearRect(0, 0, width, height);
     painted = entrance?.(now) ?? false;
     if (!painted) entrance = undefined;
 
     if (!root.classList.contains("powering")) {
-      if (now >= nextLocal && top < height) {
-        send(near, now, Math.random() < 0.36);
-        nextLocal = now + 1900 + Math.random() * 2300;
-      }
-      if (now >= nextLong) {
-        send(long, now, Math.random() < 0.5);
-        nextLong = now + 4800 + Math.random() * 3200;
+      if (now >= next) {
+        send(now, Math.random() < 0.4);
+        next = now + 1500 + Math.random() * 2000;
       }
       pulses = pulses.filter(p => now - p.started < p.trace.length / p.speed + coolTime);
       lights.globalAlpha = 0.6;
-      for (const pulse of pulses) {
-        if (drawPulse(lights, pulse, now, top, top + height)) painted = true;
-      }
+      for (const pulse of pulses) drawPulse(lights, pulse, now);
       lights.globalAlpha = 1;
-      if (painted) quietCopy();
+      if (pulses.length) {
+        painted = true;
+        quietCopy();
+      }
     }
     frame = requestAnimationFrame(tick);
   }
@@ -365,100 +451,78 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
 
   function resume() {
     cancelAnimationFrame(frame);
-    if (!document.hidden && !motion.matches) frame = requestAnimationFrame(tick);
+    if (awake && !document.hidden && !motion.matches) frame = requestAnimationFrame(tick);
   }
 
   function render() {
+    settle();
     const bounds = board.getBoundingClientRect();
     const photo = stack.getBoundingClientRect();
-    const origin = { x: photo.left + photo.width / 2, y: photo.top - bounds.top + photo.height * 0.63 };
-    const text = document.querySelector(".hero-copy")!.getBoundingClientRect();
+    size = photo.width;
+    origin = { x: photo.left - bounds.left + photo.width / 2, y: photo.top - bounds.top + photo.height * 0.63 };
+    const text = home.querySelector(".hero-copy")!.getBoundingClientRect();
     copy = {
-      x: text.left + text.width / 2,
+      x: text.left - bounds.left + text.width / 2,
       y: text.top - bounds.top + text.height / 2,
       width: text.width * 0.72,
       height: text.height * 0.72,
     };
-    const viewport = lights.canvas.getBoundingClientRect();
-    width = viewport.width;
-    height = viewport.height;
+    width = bounds.width;
+    height = bounds.height;
     density = Math.min(devicePixelRatio, 2);
     lights.canvas.width = Math.round(width * density);
     lights.canvas.height = Math.round(height * density);
     lights.scale(density, density);
     lights.lineJoin = "round";
 
-    // One static SVG spans the document. Only the moving light needs a
-    // pixel buffer, sized to the viewport even on a very long mobile page.
-    const lake = shore.getBoundingClientRect();
-    // Position of the lit doorway in lakeshore.svg's 1600 × 360 viewBox.
-    const cabin = {
-      x: lake.left + lake.width * 1189 / 1600,
-      y: lake.top - bounds.top + lake.height * 201 / 360,
-      radius: lake.height * 0.58,
-    };
-    const words = [...document.querySelectorAll("main :is(h1, h2, h3, p, a, dt, dd), .site-header a")].map(element => {
+    // The header stays on the screen while the board moves under it.
+    const words = [...home.querySelectorAll("h1, h2, p, a"), ...document.querySelectorAll(".site-header a")].map(element => {
       const { x, y, width, height } = element.getBoundingClientRect();
-      return new DOMRect(x, y - bounds.top, width, height);
+      return home.contains(element) ? new DOMRect(x - bounds.left, y - bounds.top, width, height) : new DOMRect(x, y, width, height);
     });
-    const routes = routeBoard(bounds.width, bounds.height, origin, photo.width / 10, cabin, words);
+    const band = photo.width / 10;
+    const routes = routeBoard(width, height, origin, { band, pitch: band / 5, lanes: 5 }, words);
     for (const [i, stop] of board.querySelectorAll("#portrait-light stop").entries()) {
       stop.setAttribute("stop-color", look.resting[i][0]);
       stop.setAttribute("stop-opacity", String(look.resting[i][1]));
     }
-    const { traces, drawing, connection, pads, weight } = routes;
-    returnTrace = routes.returnTrace;
-    illuminate(board.querySelector("#portrait-light")!, { ...origin, radius: photo.width * 1.25 });
-    illuminate(board.querySelector("#cabin-light")!, cabin);
-    const [pattern, cable, vias] = board.querySelectorAll("path");
+    const { drawing, pads, weight } = routes;
+    traces = routes.traces;
+    const glow = board.querySelector("#portrait-light")!;
+    glow.setAttribute("cx", String(origin.x));
+    glow.setAttribute("cy", String(origin.y));
+    glow.setAttribute("r", String(photo.width * 1.25));
+    const [pattern, vias] = board.querySelectorAll("path");
     vias.setAttribute("d", pads);
     vias.setAttribute("stroke", look.spark);
     pattern.setAttribute("d", drawing);
-    cable.setAttribute("d", connection);
     board.setAttribute("stroke-width", String(weight));
     lights.lineWidth = weight;
-    near = traces.filter(t => !t.bottom);
-    long = traces.filter(t => t.bottom);
     // A mobile browser hiding its address bar can resize the viewport mid-pulse.
     if (motion.matches) pulses = [];
     for (const pulse of pulses) pulse.trace = traces[pulse.trace.index];
-    nextLocal ||= performance.now() + 1200;
-    nextLong ||= performance.now() + 2400;
+    next ||= performance.now() + 1200;
+    drawn(traces.filter(t => !t.via).map(t => t.points), weight);
 
-    if (root.classList.contains("booting") && !scrollY && !motion.matches) {
+    if (root.classList.contains("booting") && home.classList.contains("here") && !motion.matches) {
       root.classList.add("powering");
-      entrance = enter(origin, traces, photo.width);
-      window.addEventListener("scroll", finish, { once: true });
+      entrance = enter();
       window.addEventListener("keydown", finish, { once: true });
     }
+    if (!entrance) quiet();
     root.classList.remove("booting");
     resume();
   }
 
-  function enter(origin: Point, traces: Trace[], size: number) {
+  function enter() {
     const { x, y } = origin;
     const drop = 620;
     // The center portrait lands last, and its landing switches the power on.
     const delays = [0, 130, 70];
     const contact = 0.7;
     const impact = delays[1] + drop * contact;
-    const reach = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
-    const feather = Math.min(230, reach * 0.3);
-    const spread = feather * 0.6;
-    const travel = 2300;
-    // Burst out, then ease off towards the edges of the screen.
-    const front = (elapsed: number) => {
-      const t = Math.max(0, elapsed / travel);
-      return (reach + feather + spread) * (t < 1 ? t * (1.6 - 0.6 * t) : 1 + (t - 1) * 0.4);
-    };
+    const wave = new Wave(origin, traces, Math.hypot(Math.max(x, width - x), Math.max(y, height - y)), lights.lineWidth);
     const impactTime = performance.now() + impact;
-    const groups = Array.from({ length: launchGroups }, () => new Path2D());
-    const whole = new Path2D();
-    for (const route of traces) {
-      groups[route.delay].addPath(route.path);
-      whole.addPath(route.path);
-    }
-    const reached = new Map<Trace, number>();
 
     for (const [i, img] of stack.querySelectorAll("img").entries()) {
       animations.push(img.animate([
@@ -482,47 +546,15 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
     return (now: number) => {
       const elapsed = now - impactTime;
       if (elapsed < travel) {
-        const edge = Math.max(1, front(elapsed) - spread);
-        const cover = lights.createRadialGradient(x, y, Math.max(0, edge - feather), x, y, edge);
-        cover.addColorStop(0, "transparent");
-        cover.addColorStop(1, background);
-        lights.fillStyle = cover;
-        lights.fillRect(0, 0, width, height);
+        wave.cover(lights, elapsed, width, height, background);
       } else if (root.classList.contains("powering")) {
         root.classList.remove("powering");
         animations.length = 0;
+        quiet();
       }
-      if (elapsed > travel + coolTime) return false;
+      if (elapsed > Wave.time) return false;
       if (elapsed <= 0) return true;
-
-      lights.globalCompositeOperation = "lighter";
-      shine(lights, origin, size * 1.15, 0.75 * flash(elapsed, 950));
-      const glow = (path: Path2D, lag: number) => {
-        const radius = front(elapsed) - lag;
-        if (radius <= 0) return;
-        const gradient = lights.createRadialGradient(x, y, radius, x, y, 0);
-        lights.strokeStyle = heat(gradient, age => 1 - Math.max(0, front(elapsed - age) - lag) / radius);
-        lights.stroke(path);
-      };
-      // Bloom is one wide, faint pass over the whole board. Every stroke here
-      // covers the screen, so their number decides the frame rate.
-      lights.lineWidth *= 3.4;
-      lights.globalAlpha = 0.1;
-      glow(whole, spread);
-      lights.lineWidth /= 3.4;
-      lights.globalAlpha = 0.8;
-      for (const [i, path] of groups.entries()) glow(path, spread * i / (launchGroups - 1));
-      for (const trace of traces) {
-        const radius = front(elapsed) - spread * trace.delay / (launchGroups - 1);
-        const head = radius > 0 && pointOnCircle(trace.points, radius);
-        if (head) shine(lights, head, lights.lineWidth * 7, 0.9);
-        else if (trace.via && radius > 0) {
-          if (!reached.has(trace)) reached.set(trace, elapsed);
-          shine(lights, trace.via, lights.lineWidth * 10, flash(elapsed - reached.get(trace)!, 1100));
-        }
-      }
-      lights.globalAlpha = 1;
-      lights.globalCompositeOperation = "source-over";
+      wave.draw(lights, elapsed, size * 1.15);
       quietCopy(Math.min(1, Math.max(0, (elapsed - 800) / 700)));
       return true;
     };
@@ -530,10 +562,11 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
 
   function finish() {
     if (!entrance) return;
+    quiet();
     entrance = undefined;
     root.classList.remove("powering");
     for (const animation of animations.splice(0)) animation.cancel();
-    lights.clearRect(0, scrollY, width, height);
+    lights.clearRect(0, 0, width, height);
   }
 
   const resize = new ResizeObserver(() => {
@@ -541,22 +574,35 @@ async function powerOn(board: SVGSVGElement, lights: CanvasRenderingContext2D) {
     render();
   });
   resize.observe(board);
-  resize.observe(lights.canvas);
-  resize.observe(document.querySelector(".hero")!);
+  resize.observe(home.querySelector(".hero")!);
   motion.addEventListener("change", () => {
     finish();
     render();
   });
   document.addEventListener("visibilitychange", resume);
-  new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting && !motion.matches && long.length) {
-      if (!pulses.some(p => p.trace === returnTrace && p.inward)) {
-        pulses.push({ trace: returnTrace, started: performance.now(), speed: 0.34, inward: true });
-      }
-    }
-  }).observe(document.querySelector(".site-footer")!);
-}
 
-const board = document.querySelector<SVGSVGElement>(".circuit-traces");
-const lights = document.querySelector<HTMLCanvasElement>(".circuit-lights")?.getContext("2d");
-if (board && lights) powerOn(board, lights);
+  return {
+    /** Once the board is lit, or the intro is cut short. */
+    settled,
+    /** Current from the portraits out over the board, `pace` times the length of the intro. */
+    surge(pace: number) {
+      const started = performance.now();
+      const wave = new Wave(origin, traces, Math.hypot(Math.max(origin.x, width - origin.x), Math.max(origin.y, height - origin.y)), lights.lineWidth);
+      entrance = (now) => {
+        const elapsed = Math.max(0, now - started) / pace;
+        if (elapsed > Wave.time) return false;
+        wave.draw(lights, elapsed, size * 1.15);
+        quietCopy();
+        return true;
+      };
+      return wave;
+    },
+    /** The lights rest while the camera is elsewhere. */
+    wake(on: boolean) {
+      if (awake === on) return;
+      awake = on;
+      if (!on) finish();
+      resume();
+    },
+  };
+}
