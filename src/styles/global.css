@@ -166,69 +166,52 @@ html[data-preferred-language="en"] [data-language-block="fi"] {
   background: var(--bg);
 }
 
-.brand {
-  color: var(--text);
-  font-size: 1.12rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
+/* One quiet row of text: the page itself is what stands out. */
 .header-actions,
 .language-switcher {
   display: flex;
   align-items: center;
 }
 
+.brand,
 .icon-link,
 .language-switcher a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 40px;
-  border-radius: var(--radius);
   color: var(--muted);
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 500;
   text-decoration: none;
-  transition: color 150ms ease, background-color 150ms ease;
+  white-space: nowrap;
+  transition: color 150ms ease;
 }
 
-.icon-link:hover,
-.language-switcher a:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.brand[aria-current="page"] {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 8px;
+.brand {
+  justify-self: start;
 }
 
 .header-actions {
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 12px;
 }
 
 .language-switcher a {
   min-width: 34px;
-  font-size: 0.8rem;
 }
 
+/* Its text ends where the page does. */
+.icon-link {
+  min-width: 42px;
+  margin-right: -11px;
+}
+
+.brand:hover,
+.icon-link:hover,
+.language-switcher a:hover,
 html[data-preferred-language="en"] .language-switcher a[data-language-choice="en"],
 html:not([data-preferred-language="en"]) .language-switcher a[data-language-choice="fi"] {
   color: var(--text);
-  background: var(--surface-strong);
-}
-
-.icon-link {
-  min-width: 42px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  font-size: 0.9rem;
 }
 
 /* Buttons and links */

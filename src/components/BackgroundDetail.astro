@@ -93,7 +93,7 @@ const schema = {
           aria-label={`${entry.data.organization}, ${backgroundCopy.fi.officialSite}`}
           data-language-aria-en={`${entry.data.organization}, ${backgroundCopy.en.officialSite}`}
           data-language-aria-fi={`${entry.data.organization}, ${backgroundCopy.fi.officialSite}`}
-        ><Chip logo={entry.data.logo} /></a>
+        ><Chip logo={others[index].logo} /></a>
         <div>
           {renderedEntries.map(({ locale, entry: localizedEntry }) => (
             <p class="lede" data-language-block={locale}>{localizedEntry.data.summary}</p>

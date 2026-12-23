@@ -700,8 +700,7 @@ html:not(.board) :is(.under, .ground) {
 .mark i {
   width: 66%;
   aspect-ratio: 1.15;
-  background: linear-gradient(100deg, var(--spark), var(--ember) 85%);
-  mask: var(--logo) center / contain no-repeat;
+  background: var(--logo) center / contain no-repeat;
 }
 
 :is(.module, .maker):is(.on, :focus-visible) .mark i {

@@ -75,7 +75,7 @@ export const education = [
     organization: "Seinäjoki University of Applied Sciences",
     role: "Bachelor of Engineering in Information Technology",
     period: "Sep 2015 – May 2019",
-    logo: "/assets/seamk.webp",
+    logo: "/assets/seamk.svg",
     url: "https://www.seamk.fi/en",
     summary: "Specialized in programming and software development while building practical mobile and desktop applications.",
     details: ["Graduated with a weighted GPA of 4.24 on a 0-5 scale.", "Received the maximum grade for the bachelor's thesis."],
