@@ -240,7 +240,11 @@ function rebuild() {
   canvas.style.height = `${height + margin * 2}px`;
   stations.forEach(forget);
   forget(menu);
-  if (wide.matches) slid = 0;
+  if (wide.matches && slid) {
+    sliding = undefined;
+    slid = 0;
+    use(false);
+  }
   ready(current);
   if (slid) prepare();
   slide(slid && reach());
@@ -279,12 +283,17 @@ function slide(to: number) {
   root.classList.toggle("menu-open", to > 0);
 }
 
+/** Only one of the two can be used at a time. */
+function use(opened: boolean) {
+  button.setAttribute("aria-expanded", String(opened));
+  menu.element.inert = !opened;
+  current.element.inert = opened;
+}
+
 function slideTo(to: number) {
   sliding?.done?.();
   return new Promise<void>((done) => {
-    button.setAttribute("aria-expanded", String(to > 0));
-    menu.element.inert = !to;
-    current.element.inert = to > 0;
+    use(to > 0);
     sliding = { from: slid, to, start: performance.now(), done };
     if (still.matches) glide(Infinity);
     run();
@@ -766,6 +775,7 @@ function fly(to: Station, animate: boolean) {
     const source = current;
     const from = shown();
     const beside = from === menu ? { x: -reach(), y: -stage.scrollTop } : undefined;
+    if (beside) use(false);
     const down = from.parent === to.path ? to.scroll : 0;
     source.scroll = stage.scrollTop;
     sent = [];
@@ -855,7 +865,6 @@ function fly(to: Station, animate: boolean) {
     if (beside) {
       slid = 0;
       root.classList.remove("menu-open");
-      button.setAttribute("aria-expanded", "false");
     }
     root.style.setProperty("--trip", `${Math.round(flight.duration)}ms`);
     from.ground.classList.remove("on");
@@ -1139,8 +1148,9 @@ addEventListener("touchmove", ({ touches }) => {
     touch.x += x;
     touch.slides = true;
   }
-  touch.moves.push({ x, at: performance.now() });
-  slide(clampTo(touch.from - (touches[0].clientX - touch.x), 0.01, reach()));
+  const { clientX } = touches[0];
+  touch.moves.push({ x: clientX, at: performance.now() });
+  slide(clampTo(touch.from - (clientX - touch.x), 0.01, reach()));
   run();
 }, { passive: true });
 for (const type of ["touchend", "touchcancel"] as const) {
