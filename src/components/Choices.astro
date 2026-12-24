@@ -1,0 +1,45 @@
+---
+// The language and the CV.
+import { profile } from "../data/profile";
+
+interface Props {
+  /** Links to the same content in the other language, for single-language pages. */
+  languageHrefs?: Partial<Record<"en" | "fi", string>>;
+}
+
+const { languageHrefs } = Astro.props;
+
+const labels = {
+  language: { en: "Language", fi: "Kieli" },
+  cv: { en: "Download CV in English", fi: "Lataa CV suomeksi" },
+};
+
+const languageLink = (language: "en" | "fi") => {
+  const href = languageHrefs?.[language];
+  return href ? { href, inPlace: false } : { href: `${Astro.url.pathname}?lang=${language}`, inPlace: true };
+};
+---
+
+<div class="header-actions">
+  <nav class="language-switcher" aria-label={labels.language.fi} data-language-aria-en={labels.language.en} data-language-aria-fi={labels.language.fi}>
+    {(["fi", "en"] as const).map((language) => {
+      const link = languageLink(language);
+      return (
+        <a href={link.href} data-language-choice={language} data-language-in-place={link.inPlace ? "" : undefined} lang={language}>
+          {language.toUpperCase()}
+        </a>
+      );
+    })}
+  </nav>
+  <a
+    class="icon-link"
+    href={profile.cv.fi}
+    aria-label={labels.cv.fi}
+    data-language-aria-en={labels.cv.en}
+    data-language-aria-fi={labels.cv.fi}
+    data-language-href-en={profile.cv.en}
+    data-language-href-fi={profile.cv.fi}
+  >
+    CV
+  </a>
+</div>

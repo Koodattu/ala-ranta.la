@@ -84,8 +84,6 @@ export type Board = {
   /** The display that all parts are wired to. */
   dock?: Box;
   monitor?: Box;
-  /** Where the pages of a small screen are turned. */
-  pager?: Box;
   /** The board ends here. */
   brink?: number;
   wire: [number, number, number];

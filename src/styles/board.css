@@ -1015,8 +1015,9 @@ html:not(.board) .brink {
   }
 }
 
-/* On a small screen there is one board to a screen, and longer text is turned page by page. */
-.board .pager {
+/* The headings of a small screen, on a board to the right of the current one. */
+.menu-button,
+.drawer {
   display: none;
 }
 
@@ -1024,49 +1025,162 @@ html:not(.board) .brink {
   .board {
     --side: 36px;
     --edge: 30px;
-    --foot: 58px;
   }
 
-  /* A finger goes from board to board instead of scrolling. */
-  .board.fits .stage {
-    touch-action: pinch-zoom;
+  /* A finger scrolls up and down. Sideways it takes the camera to the menu. */
+  .board .stage {
+    touch-action: pan-y pinch-zoom;
   }
 
-  .board .place:not(.home) {
+  .menu-open .stage {
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .board .site-header .header-actions {
+    display: none;
+  }
+
+  /* Three traces, each to a ring. */
+  .board .menu-button {
+    position: relative;
+    display: block;
+    width: 48px;
+    height: 44px;
+    margin-right: -10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .menu-button i {
+    position: absolute;
+    top: calc(50% - 1px);
+    left: 11px;
+    width: 19px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentcolor;
+    transition: transform 260ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease;
+  }
+
+  .menu-button i::after {
+    content: "";
+    position: absolute;
+    top: -2.5px;
+    left: 100%;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid currentcolor;
+    border-radius: 50%;
+    transition: opacity 160ms ease;
+  }
+
+  .menu-button i:nth-child(1) {
+    transform: translateY(-8px);
+  }
+
+  /* The ring of the middle one is next to the others. */
+  .menu-button i:nth-child(2) {
+    width: 10px;
+  }
+
+  .menu-button i:nth-child(3) {
+    transform: translateY(8px);
+  }
+
+  .menu-button[aria-expanded="true"] i:nth-child(1) {
+    transform: translateX(3px) rotate(45deg);
+  }
+
+  .menu-button[aria-expanded="true"] i:nth-child(2),
+  .menu-button[aria-expanded="true"] i::after {
+    opacity: 0;
+  }
+
+  .menu-button[aria-expanded="true"] i:nth-child(3) {
+    transform: translateX(3px) rotate(-45deg);
+  }
+
+  .board .stage > .drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: var(--bar) 16px 22px calc(100vw - min(86vw, 440px) + 88px);
+    pointer-events: none;
+    text-shadow: 0 0 3px var(--bg), 0 0 7px var(--bg);
+    visibility: hidden;
+  }
+
+  .menu-open .stage > .drawer,
+  .board .stage > .drawer.near {
+    visibility: visible;
+  }
+
+  .menu-open .stage > .drawer :is(a, button) {
+    pointer-events: auto;
+  }
+
+  .drawer .menu {
+    display: grid;
+    align-content: center;
     height: 100%;
-    min-height: 32rem;
+  }
+
+  .drawer .menu a {
+    padding: min(12px, 1.5svh) 0;
+    font-size: clamp(1.35rem, 7vw, 2rem);
+    white-space: nowrap;
+  }
+
+  .drawer .menu a[data-now] {
+    color: var(--accent);
+  }
+
+  .drawer .header-actions {
+    justify-content: space-between;
+  }
+
+  .drawer :is(.icon-link, .language-switcher a) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .drawer .language-switcher a:first-child {
+    justify-content: flex-start;
+  }
+
+  /* Boards fill the screen, and long ones scroll. */
+  .board .place:not(.home) {
+    display: grid;
   }
 
   .board .content {
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     align-content: stretch;
-    height: 100%;
     min-height: 0;
-    padding: calc(var(--bar) + 4px) 0 var(--foot);
+    padding: calc(var(--bar) + 4px) 0 28px;
   }
 
   .board .menu-side {
     padding: 0 var(--edge) 0 var(--side);
   }
 
-  .board .menu-side .menu {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 46px;
-  }
-
-  .board .menu-side li:not([class]) {
+  .board .menu-side li:not(.back, .now) {
     display: none;
   }
 
   .board .menu-side .menu a {
+    width: fit-content;
     padding: 10px 0;
     font-size: 1.05rem;
-    white-space: nowrap;
-  }
-
-  .board .menu-side .now {
-    flex: 0 0 100%;
   }
 
   .board .menu-side .menu .title {
@@ -1080,124 +1194,21 @@ html:not(.board) .brink {
     font-size: clamp(1.5rem, 6.6vw, 2.2rem);
   }
 
-  .board .menu-side .next {
-    position: absolute;
-    bottom: 10px;
-    left: var(--side);
-  }
-
-  .board .menu-side .next a {
-    display: grid;
-    align-content: center;
-    max-width: 200px;
-    min-height: 38px;
-    padding: 0;
-    line-height: 1.15;
-    white-space: normal;
-  }
-
   .board .pane {
     container-type: normal;
-    display: grid;
     align-self: stretch;
-    min-height: 0;
-    padding: 44px var(--edge) 6px var(--side);
+    padding: 44px var(--edge) 0 var(--side);
+    line-height: 1.6;
   }
 
-  /* Every page is as wide as the screen, and goes out over the edge of it. */
-  .board [data-pages] {
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-
-  .board .pane[data-pages] {
-    display: block;
-    column-width: calc(100vw - var(--side) - var(--edge));
-    column-gap: calc(var(--side) + var(--edge));
-    column-fill: auto;
-    font-size: 1rem;
-    line-height: 1.55;
-    orphans: 2;
-    widows: 2;
-  }
-
-  .board .pane[data-pages]::after {
-    content: "";
-    display: block;
-    break-before: column;
-    height: 1px;
-  }
-
-  .board [data-pages] :is(h2, h3, h4, dt) {
-    break-after: avoid;
-  }
-
-  .board [data-pages] :is(li, dl > div, .focus-card, img, pre, figure, .monitor) {
-    break-inside: avoid;
-  }
-
-  .board .pager {
-    position: absolute;
-    right: 24px;
-    bottom: 7px;
-    display: flex;
-  }
-
-  .board .content:has(.next) .pager {
-    max-width: calc(100vw - 130px);
-  }
-
-  .board .detail .content:has(.next) .pager {
-    max-width: calc(100vw - 236px);
-  }
-
-  .board .pager:empty {
-    display: none;
-  }
-
-  /* Rings on one line, each with room for a finger. */
-  .pager i {
-    position: relative;
+  .board .pane:has(> .modules, > .ways) {
     display: grid;
-    flex: 0 1 26px;
-    width: 26px;
-    height: 44px;
-    place-items: center;
-  }
-
-  .pager i::before {
-    content: "";
-    position: absolute;
-    top: calc(50% - 1px);
-    right: calc(50% + 5px);
-    width: calc(100% - 10px);
-    height: 2px;
-    background: color-mix(in srgb, var(--wire) 42%, transparent);
-  }
-
-  .pager i:first-child::before {
-    display: none;
-  }
-
-  .pager i::after {
-    content: "";
-    width: 10px;
-    height: 10px;
-    border: 2px solid color-mix(in oklab, var(--bg), var(--wire) 62%);
-    border-radius: 50%;
-    transition: border-color 260ms ease, background-color 260ms ease, box-shadow 260ms ease;
-  }
-
-  .pager i.on::after {
-    border-color: var(--spark);
-    background: var(--spark);
-    box-shadow: 0 0 10px var(--ember);
   }
 
   /* Work, studies and blog */
   .board .modules {
     align-content: space-evenly;
-    gap: 14px;
+    gap: 26px;
   }
 
   .board .module h3 {
@@ -1234,56 +1245,42 @@ html:not(.board) .brink {
   }
 
   .board [data-place="/work/"] .module .when + span,
-  .board .posts:has(li:nth-child(4)) h3 + span,
-  .board .blog-intro,
-  .board .contact-intro {
+  .board :is(.blog-intro, .contact-intro) {
     display: none;
   }
 
-  /* Projects: the parts change in their sockets under the display. */
+  /* Projects: the display stays, and the parts are scrolled under it. */
   .board [data-place="/projects/"] .pane {
-    grid-template-rows: minmax(0, 1fr) auto;
     padding: 26px 0 0;
   }
 
-  .board .chips {
-    --rows: 4;
-
-    grid-template-rows: repeat(var(--rows), 50px);
-    grid-template-columns: none;
-    grid-auto-columns: calc(50vw - 70px);
-    grid-auto-flow: column;
-    gap: 14px 70px;
-    margin: 0;
-    padding: 54px 25px 4px 45px;
-  }
-
-  /* So that a last page with one column is as wide as the others. */
-  .board .chips::after {
-    content: "";
-    grid-row: 1 / -1;
-  }
-
-  .board .chips .chip {
-    min-height: 0;
-    padding-block: 0;
-  }
-
-  .board .chips .chip span {
-    display: none;
-  }
-
   .board [data-place="/projects/"] .monitor {
-    margin: 8px 36px 0;
+    position: sticky;
+    top: calc(var(--bar) + 10px);
+    z-index: 1;
+    margin: 8px 30px 0;
   }
 
-  .board .shot.live {
-    grid-template-rows: minmax(0, 1fr) auto;
-    height: 100%;
+  .board [data-place="/projects/"]:is(.near, .measured) .monitor {
+    position: relative;
+    top: 0;
+  }
+
+  /* What is scrolled past it doesn't come out above it. */
+  .board.moved [data-place="/projects/"] .monitor::before {
+    content: "";
+    position: absolute;
+    inset: -28px -8px calc(100% + 8px);
+    background: var(--bg);
+  }
+
+  .board .connector {
+    right: 3%;
+    left: 3%;
   }
 
   .board .shot .screen {
-    padding: 0;
+    padding-top: min(56.25%, 30svh);
   }
 
   .board .shot .readout {
@@ -1296,6 +1293,23 @@ html:not(.board) .brink {
   }
 
   .board .readout :is(.meta, [data-language-copy]) {
+    display: none;
+  }
+
+  .board .chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 52px;
+    gap: 14px 46px;
+    margin: 0;
+    padding: 46px 36px 0 65px;
+  }
+
+  .board .chips .chip {
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .board .chips .chip span {
     display: none;
   }
 
@@ -1328,7 +1342,7 @@ html:not(.board) .brink {
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  /* Single pages: only the text turns, and the part and the buttons stay. */
+  /* Single pages: the part is next to the name. */
   .board .detail:has(.maker) .menu-side .now {
     display: grid;
     align-content: center;
@@ -1348,84 +1362,44 @@ html:not(.board) .brink {
   }
 
   .board .detail .pane {
-    padding-top: 22px;
+    padding-block: 22px 30px;
   }
 
   .board .detail :is(.post-column, .project-top) {
-    margin-top: 22px;
+    margin-top: 28px;
   }
 
   .board .lede {
-    font-size: 1.08rem;
+    font-size: 1.1rem;
     line-height: 1.5;
   }
 
-  .board .detail .pane:has(.hero-actions) {
-    padding-bottom: 70px;
-  }
-
-  .board .detail .hero-actions {
-    position: absolute;
-    bottom: 64px;
-    left: var(--side);
-    margin: 0;
-  }
-}
-
-/* The headings are on the lines that come down from the portraits, and go on next to each other. */
-@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
+  /* On home the headings are on the lines that come down from the portraits, and go on next to each other. */
   .board .home :is(.menu, .hero-actions) {
     margin-left: 40px;
   }
 
-  /* It is in the header too. */
+  /* It is in the menu too. */
   .board .home .hero-actions .button:not(.button-primary) {
     display: none;
   }
 }
 
 @media (max-width: 599px) and (max-height: 740px), (max-width: 899px) and (max-height: 740px) and (orientation: portrait) {
-  .board .chips {
-    --rows: 3;
+  .board .modules {
+    gap: 14px;
   }
 
   .board .module :is(.when, h3) + span:last-child {
     display: none;
   }
-
-  .board .detail .monitor .screen img {
-    aspect-ratio: 2.1;
-  }
 }
 
 @media (max-width: 599px) and (max-height: 600px) {
-  .board {
-    --foot: 50px;
-  }
-
-  .board .pane {
-    padding-top: 36px;
-  }
-
-  .board .pane[data-pages] :is(p, li, dd) {
-    font-size: 0.97rem;
-    line-height: 1.45;
-  }
-
   .board .module:has(.mark) {
     grid-template-columns: 62px minmax(0, 1fr);
     gap: 0 28px;
     font-size: 0.95rem;
-  }
-
-  .board .chips {
-    gap: 10px 70px;
-    grid-template-rows: repeat(var(--rows), 46px);
-    padding-top: 48px;
-  }
-
-  .board .chips .chip {
-    font-size: 0.72rem;
   }
 }
 

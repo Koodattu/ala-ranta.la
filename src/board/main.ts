@@ -2,11 +2,11 @@
 // of its own, and going there sends light along the traces between them.
 import { chosenLanguage, language, setLanguage } from "../language";
 import { Flight } from "./flight";
-import { besides, corner, gapFor, join, type Shore } from "./land";
+import { besides, corner, ends, gapFor, join, type Shore } from "./land";
 import { load } from "./pages";
 import { planOf } from "./plans";
 import { after, door, lengthOf, opposite, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
-import { routeSmall } from "./small";
+import { routeMenu, routeSmall } from "./small";
 import { blend, coolTime, createScene, glowOf, lineWeight, pointAt, pointOnCircle, Wave, type Color, type Mesh, type Pose, type Tone } from "./scene";
 
 const root = document.documentElement;
@@ -18,6 +18,7 @@ const under = find(".under");
 const canvas = find<HTMLCanvasElement>(".circuit");
 const header = find(".site-header");
 const portraits = find(".photo-stack");
+const button = find(".menu-button");
 const introduction = find(".hero-copy");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = matchMedia("(min-width: 900px), (min-width: 600px) and (orientation: landscape)");
@@ -37,9 +38,6 @@ type Station = {
   title: HTMLElement;
   /** Everything on it that leads somewhere, with a trace of its own. */
   links: HTMLElement[];
-  /** What is turned page by page on a small screen, and the rings for that. */
-  pages: HTMLElement | null;
-  pager: HTMLElement | null;
   /** Where it was scrolled to. */
   scroll: number;
   /** The side that light came in from. */
@@ -47,6 +45,8 @@ type Station = {
   /** Measured and drawn when it is needed. */
   height: number;
   words: Box[];
+  /** Where its display is. */
+  display?: number;
   cell?: Cell;
   mesh?: Mesh;
 };
@@ -70,6 +70,10 @@ function toneOf(element: Element): Tone {
 }
 
 const stations = new Map<string, Station>();
+/** What is known of a board before it is measured. */
+const boardOf = (element: HTMLElement, ground: HTMLElement): Omit<Station, "path" | "spot" | "title"> => ({
+  element, ground, tone: toneOf(element), links: all("[data-item]", element), scroll: 0, side: "top", height: 0, words: [],
+});
 function settle(element: HTMLElement): Station {
   const { place: path = "/", spot = "0,0", parent, tone } = element.dataset;
   const [x, y] = spot.split(",").map(Number);
@@ -79,10 +83,7 @@ function settle(element: HTMLElement): Station {
   stage.prepend(ground);
   if (element.parentElement !== stage) stage.append(element);
   const station: Station = {
-    path, element, ground, spot: { x, y }, parent,
-    tone: toneOf(element), title: find(".title", element), links: all("[data-item]", element),
-    pages: element.querySelector("[data-pages]"), pager: element.querySelector(".pager"),
-    scroll: 0, side: "top", height: 0, words: [],
+    ...boardOf(element, ground), path, spot: { x, y }, parent, title: find(".title", element),
   };
   stations.set(path, station);
   connectAll(station);
@@ -94,6 +95,10 @@ const linkTo = (station: Station, path: string) => station.links.findIndex((link
 
 let home: Station;
 let current: Station;
+/** On a small screen all the headings are on a board of their own, to the right of the current one. */
+let menu: Station;
+/** How far the camera is over to the menu. */
+let slid = 0;
 
 /* ---------- The circuit ---------- */
 
@@ -130,7 +135,6 @@ function ready(station: Station) {
   if (station.cell && station.height === Math.max(height, station.element.offsetHeight)) return station.cell;
   forget(station);
   const { element, title, links } = station;
-  paginate(station);
   const from = element.getBoundingClientRect();
   const placed = ({ left, top, right, bottom }: DOMRect): Box => ({ left: left - from.left, top: top - from.top, right: right - from.left, bottom: bottom - from.top });
   const boxOf = (part: Element) => placed(part.getBoundingClientRect());
@@ -141,7 +145,15 @@ function ready(station: Station) {
     return word.closest(".menu") || word === title ? wordsOf(word) : label ? wordsOf(label) : boxOf(word);
   });
   const pitch = pitchOf();
-  if (station === home) {
+  if (station === menu) {
+    const edge = width - reach();
+    const { left, right, top, bottom } = { left: 0, right: width, top: stage.scrollTop, bottom: stage.scrollTop + height };
+    ready(current);
+    station.cell = routeMenu({
+      height, words: station.words.slice(1), at: links.indexOf(title), edge, wire: station.tone.wire,
+      ends: ends(showing(current), { left, right, top, bottom }, zero).right.map(({ y, loose }) => ({ x: edge, y: y - top, loose })),
+    });
+  } else if (station === home) {
     const core = boxOf(portraits);
     station.cell = routeFront({
       width, height, band: portraits.offsetWidth / 10, pitch, lanes: lanesAround(),
@@ -157,23 +169,20 @@ function ready(station: Station) {
   } else {
     const [monitor, dock, brink] = [".chips", "[data-dock]", ".brink"].map((part) => element.querySelector(part));
     const isHidden = (link: HTMLElement) => !link.getClientRects().length || (!wide.matches && link.matches(".focus-card"));
-    // Parts on the other pages come to the same place.
-    const turned = ({ left, right, ...box }: Box): Box => {
-      const by = Math.floor(left / width) * width;
-      return { ...box, left: left - by, right: right - by };
-    };
+    // Where the display is before it stays behind.
+    element.classList.add("measured");
     const board: Board = {
       width, height: station.height, view: height, pitch: pitchOn(),
       title: station.words[0],
       ways: links.filter((link) => link.closest(".menu")).map((link) => sideOf(station, link)),
       links: links.map((link, i) => {
-        const box = station.pages?.contains(link) ? turned(station.words[i + 1]) : station.words[i + 1];
+        const box = station.words[i + 1];
         const mark = link.querySelector(".mark");
         const opens = link instanceof HTMLAnchorElement && link.origin === location.origin && link.pathname.startsWith(station.path) && !station.parent;
         return { box, mark: mark ? boxOf(mark) : undefined, opens, kind: isHidden(link) ? "hidden" : link.closest(".menu") ? "word" : "way" in link.dataset ? "way" : link.matches(".button") ? "button" : mark || link.matches(".chip, .proof a") ? "part" : "text" };
       }),
       // The header lies on top of every board.
-      solids: [...header.children].map((part): Box => spanOf(part)).concat(all("[data-solid]", element).filter((part) => part.offsetHeight).map((part) => {
+      solids: all("*", header).filter((part) => part.parentElement === header && part.offsetHeight).map((part): Box => spanOf(part)).concat(all("[data-solid]", element).filter((part) => part.offsetHeight).map((part) => {
         const box = part.matches(".part, .blog-intro, .contact-intro, .source") ? wordsOf(part) : boxOf(part);
         // Right next to a heading a line would look like it belongs to it.
         return part.matches(".part") ? { ...box, top: box.top - 12, bottom: box.bottom + 18 } : box;
@@ -181,10 +190,11 @@ function ready(station: Station) {
       plan: planOf(station.path),
       monitor: monitor ? boxOf(find(".monitor", element)) : undefined,
       dock: dock ? boxOf(dock) : undefined,
-      pager: station.pager?.childElementCount ? boxOf(station.pager) : undefined,
       brink: brink ? boxOf(brink).left : undefined,
       wire: station.tone.wire,
     };
+    element.classList.remove("measured");
+    station.display = board.monitor?.top;
     station.cell = (wide.matches ? routeBoard : routeSmall)(board);
   }
   const { traces, shade, calm } = station.cell;
@@ -205,12 +215,12 @@ function reachedFrom(station: Station, side: Side) {
   const { traces, titles } = cell;
   const [others, title] = [traces.length - Object.keys(titles).length, titles[side]];
   const { ranges } = mesh;
-  const [first, count] = ranges[others - 1];
+  const [first, count] = ranges[others - 1] ?? [0, 0];
   mesh.parts = [[0, first + count], ...(title ? [ranges[traces.indexOf(title)]] : [])];
 }
 
 function forget(station: Station) {
-  if (station === current) {
+  if (station === shown()) {
     // There may still be light in its traces.
     disconnect();
     sent = [];
@@ -229,56 +239,88 @@ function rebuild() {
   scene?.resize(width, height, Math.min(devicePixelRatio, 2), margin);
   canvas.style.height = `${height + margin * 2}px`;
   stations.forEach(forget);
+  forget(menu);
+  if (wide.matches) slid = 0;
   ready(current);
+  if (slid) prepare();
+  slide(slid && reach());
   under.style.height = `${current.height}px`;
-  root.classList.toggle("fits", !wide.matches && current.height <= height);
   draw(performance.now());
 }
 
-/* ---------- Pages ---------- */
+/* ---------- The menu ---------- */
 
-let display = 0;
+/** As much of the other board stays in sight as a finger needs. */
+const reach = () => Math.min(width * 0.86, 440);
+/** The board that can be used. */
+const shown = () => (slid ? menu : current);
+let sliding: { from: number; to: number; start: number; done?: () => void } | undefined;
 
-/** What doesn't fit on a small screen is turned like the pages of a book. */
-function pagesOf(station: Station) {
-  const { pages } = station;
-  if (!pages || wide.matches) return 1;
-  // Text is followed by an empty page, without which the last one couldn't be turned all the way to.
-  return pages.matches(".chips") ? pageWith(station, all(".chip", pages).pop()!) + 1 : Math.round(pages.scrollWidth / pages.clientWidth) - 1;
-}
-const pageOf = ({ pages }: Station) => (pages && !wide.matches ? Math.round(pages.scrollLeft / pages.clientWidth) : 0);
-
-/** A ring for each page. */
-function paginate(station: Station) {
-  const { pages, pager } = station;
-  if (!pages || !pager) return;
-  const count = pagesOf(station);
-  pager.replaceChildren(...Array.from({ length: count > 1 ? count : 0 }, (_, i) => {
-    const ring = document.createElement("i");
-    ring.addEventListener("click", () => turn(station, i));
-    // What the display shows first on each page is there in time.
-    const first = pages.matches(".chips") && all(".chip", pages).find((chip) => pageWith(station, chip) === i);
-    if (first) find<HTMLImageElement>(`.shot[href="${first.getAttribute("href")}"] img`, station.element).loading = "eager";
-    return ring;
-  }));
-  turn(station, count > 1 ? pageOf(station) : 0, false);
+/** Lays it out next to the current board. */
+function prepare() {
+  const { element, tone, ground, spot, path, parent } = current;
+  menu.element.dataset.tone = element.dataset.tone;
+  menu.title = menu.links[linkTo(menu, parent ?? path)];
+  for (const link of menu.links) link.toggleAttribute("data-now", link === menu.title);
+  Object.assign(menu, { tone, ground, spot });
+  forget(menu);
+  ready(menu);
 }
 
-function turn(station: Station, page: number, animate = true) {
-  const { pages, pager, element } = station;
-  if (!pages || !pager) return;
-  clearTimeout(display);
-  const to = clampTo(page, 0, Math.max(0, pagesOf(station) - 1));
-  pages.scrollTo({ left: to * pages.clientWidth, behavior: animate && !still.matches ? "smooth" : "instant" });
-  [...pager.children].forEach((ring, i) => ring.classList.toggle("on", i === to));
-  // The display shows something of what is under it.
-  if (animate && pages.matches(".chips")) tune(element, all(".chip", pages).find((chip) => pageWith(station, chip) === to)!.getAttribute("href"));
+/** Moves the camera over to the menu, or back from it. */
+function slide(to: number) {
+  slid = to;
+  const share = to / reach();
+  current.element.style.transform = to ? `translateX(${-to}px)` : "";
+  current.element.style.opacity = to ? `${1 - share * 0.6}` : "";
+  menu.element.style.transform = `translateX(${reach() - to}px)`;
+  // The light behind the portraits belongs to them.
+  home.ground.style.transform = to && current === home ? `translateX(${-to}px)` : "";
+  root.classList.toggle("menu-open", to > 0);
 }
-/** The page that something is on. */
-const pageWith = ({ pages }: Station, part: Element) => Math.floor((part.getBoundingClientRect().left - pages!.getBoundingClientRect().left + pages!.scrollLeft) / pages!.clientWidth);
-document.addEventListener("focusin", ({ target }) => {
-  if (pagesOf(current) > 1 && current.pages!.contains(target as Node)) turn(current, pageWith(current, target as Element), false);
-});
+
+function slideTo(to: number) {
+  sliding?.done?.();
+  return new Promise<void>((done) => {
+    button.setAttribute("aria-expanded", String(to > 0));
+    menu.element.inert = !to;
+    current.element.inert = to > 0;
+    sliding = { from: slid, to, start: performance.now(), done };
+    if (still.matches) glide(Infinity);
+    run();
+  });
+}
+function glide(now: number) {
+  const { from, to, start, done } = sliding!;
+  const share = Math.min(1, Math.max(0, now - start) / 340);
+  if (share === 1) sliding = undefined;
+  if (share === 1 && !to) disconnect();
+  slide(from + (to - from) * (1 - (1 - share) ** 3));
+  if (share === 1) done?.();
+}
+
+/** It is there from the first move on. */
+function reachFor() {
+  if (slid) return;
+  endEntrance();
+  disconnect();
+  sent = [];
+  for (const link of current.links) link.classList.remove("on");
+  prepare();
+}
+async function openMenu(byKey = false) {
+  if (trip) return;
+  reachFor();
+  slid ||= 0.01;
+  const opened = slideTo(reach());
+  if (byKey) menu.title.focus({ preventScroll: true });
+  await opened;
+}
+async function closeMenu(focus = false) {
+  if (!slid) return;
+  await slideTo(0);
+  if (focus) button.focus({ preventScroll: true });
+}
 
 /* ---------- Light ---------- */
 
@@ -303,6 +345,9 @@ type Trip = {
   way: Mesh;
   /** What is seen of each board. The land is all around that. */
   views: [Box, Box];
+  /** The board that is left. When it is left from the menu, that is next to it, this far away. */
+  source: Station;
+  beside?: Point;
   /** The word that the light goes in through. */
   word?: { element: HTMLElement; gap: Gap; left: number };
   link: number;
@@ -331,7 +376,7 @@ const flow = { speed: 0.42, every: 1900 };
 const cooled = (time: number) => (2.4 * time * time) / (time + 420);
 const asleep = new Wave({ x: 0, y: 0 }, 1);
 // What the traces start behind doesn't need to be waited for.
-const startOf = ({ points }: Trace) => (current === home ? Math.max(0, portraits.offsetWidth * 0.35 - lengthOf([home.cell!.origin, points[0]])) : 0);
+const startOf = ({ points }: Trace) => (shown() === home ? Math.max(0, portraits.offsetWidth * 0.35 - lengthOf([home.cell!.origin, points[0]])) : 0);
 const flash = (age: number, time: number) => (age < 0 ? 0 : Math.max(0, 1 - age / time) ** 2);
 
 /** Light in the letters of a word, this far from its left. */
@@ -386,20 +431,29 @@ function draw(now: number) {
   last = now;
   const scroll = trip ? 0 : stage.scrollTop;
   canvas.style.transform = `translateY(${scroll - margin}px)`;
-  const pose: Pose = trip ? trip.flight.pose(trip.at) : { x: 0, y: scroll };
+  const pose: Pose = trip ? trip.flight.pose(trip.at) : { x: slid, y: scroll };
   // Traces brighten as light goes by.
   const lamp = trip && trip.at < trip.flight.arrival ? trip.flight.at(trip.at) : undefined;
   scene.begin(pose, weight, current.tone);
 
-  const shown = trip?.from ?? current;
-  const base = (station: Station, offset: Point, mesh = station.mesh!, evenly = true) => {
+  const active = trip?.from ?? shown();
+  // The menu is next to the board that it was opened from.
+  const [open, atMenu] = [active === menu, { x: reach(), y: scroll }];
+  const place = open && !trip ? atMenu : zero;
+  const base = (station: Station, offset: Point, mesh = station.mesh!, evenly = true, strength = 1) => {
     const dark = station.element.classList.contains("unseen");
     const spreading = wave && !wave.intro && station === current;
-    scene!.rest(mesh, offset, 1, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6, evenly);
+    scene!.rest(mesh, offset, strength, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6, evenly);
   };
-  if (!trip) base(shown, zero);
-  else {
-    const { from, to, distance, views, land } = trip;
+  if (!trip) {
+    base(current, zero, undefined, true, 1 - (slid / reach()) * 0.6);
+    if (open) base(menu, atMenu);
+  } else {
+    const { from, to, distance, views, land, beside } = trip;
+    if (beside) {
+      scene.frame({ left: beside.x, right: beside.x + width, top: 0, bottom: height });
+      base(trip.source, beside, undefined, true, 0.4);
+    }
     scene.frame(views[0]);
     base(from, zero);
     scene.frame(views[1]);
@@ -445,8 +499,8 @@ function draw(now: number) {
     if (elapsed > Wave.time) wave = undefined;
   }
 
-  const mesh = shown.mesh!;
-  const cell = shown.cell!;
+  const mesh = active.mesh!;
+  const cell = active.cell!;
   const numberOf = (trace: Trace) => cell.traces.indexOf(trace);
   sent = sent.filter(({ trace, started, speed, inward }) => {
     const { points, via, gap } = trace;
@@ -454,12 +508,12 @@ function draw(now: number) {
     const run = (now - started) * speed;
     const head = inward ? length - run : run;
     if (run > 0) {
-      scene!.pulse(mesh, numberOf(trace), zero, head, speed, 0.6, { direction: inward ? -1 : 1 });
+      scene!.pulse(mesh, numberOf(trace), place, head, speed, 0.6, { direction: inward ? -1 : 1 });
       const point = pointAt(points, head);
-      if (point && !within(point, gap)) scene!.spark(point, zero, weight * 7, 0.84 * cell.calm(point));
+      if (point && !within(point, gap)) scene!.spark(point, place, weight * 7, 0.84 * cell.calm(point));
       const age = inward ? run / speed : (run - length) / speed;
       const end = points[points.length - 1];
-      if (via) scene!.spark(end, zero, weight * 9, 0.6 * flash(age, 900) * cell.calm(end));
+      if (via) scene!.spark(end, place, weight * 9, 0.6 * flash(age, 900) * cell.calm(end));
     }
     return run < length + coolTime * speed;
   });
@@ -486,16 +540,16 @@ function draw(now: number) {
       const since = left === undefined ? 0 : cooled(now - left);
       // Behind light that runs on, the trace cools faster and faster.
       const pace = left === undefined || stopped ? speed : speed / (1 + (now - left) / 350);
-      scene.pulse(mesh, number, zero, stopped ? tip + since * speed : tip, pace, power, { oldest: oldest + since, quiet: shown === home ? 0 : 1, span: [renewed, tip], tint: [link.tone, link.tone, [0, 1]] });
+      scene.pulse(mesh, number, place, stopped ? tip + since * speed : tip, pace, power, { oldest: oldest + since, quiet: active === home ? 0 : 1, span: [renewed, tip], tint: [link.tone, link.tone, [0, 1]] });
       charge.cold = stopped ? since >= coolTime : Math.min((tip - length) / pace, oldest + since) >= coolTime;
       if (tip < renewed) continue;
       if (oldest < coolTime) renewed = Math.max(renewed, tip);
       const visible = stopped ? flash(now - left!, 260) : 1;
       const point = pointAt(points, tip);
-      if (point && !within(point, gap)) scene.spark(point, zero, weight * (speed === rush ? 9 : 7), visible, color);
+      if (point && !within(point, gap)) scene.spark(point, place, weight * (speed === rush ? 9 : 7), visible, color);
       if (pads && tip > pads[0] - 40 && tip < pads[1] + 200 && visible > (glint?.[1] ?? 0)) {
         // The word may be passed from either side.
-        const word = shown.words[cell.lanes.indexOf(trace) + 1];
+        const word = active.words[cell.lanes.indexOf(trace) + 1];
         const [a, b] = pads.map((pad) => pointAt(points, Math.max(0, pad - 0.01))!.x);
         glint = [a + (tip - pads[0]) * Math.sign(b - a) - word.left, visible];
       }
@@ -510,7 +564,7 @@ function draw(now: number) {
     const held = link.on ? 0.75 : 0.75 * flash(now - left, 1300);
     flashes.forEach((fresh, i) => {
       const end = pointAt(points, Math.max(0, stops[i] - 0.01))!;
-      scene!.spark(end, zero, weight * (8 + 9 * fresh), Math.max(held, fresh), color);
+      scene!.spark(end, place, weight * (8 + 9 * fresh), Math.max(held, fresh), color);
     });
 
     link.charges = link.charges.filter(({ cold }) => !cold);
@@ -520,7 +574,8 @@ function draw(now: number) {
   // Where you are stays connected, up to its name, until you leave.
   const title = current.cell.titles[current.side];
   const connected = trip && !trip.arrived ? Math.max(0, 1 - trip.at / 300) : Math.min(1, (now - lit) / 500);
-  if (title && connected) {
+  if (open && !trip?.arrived) scene.pulse(menu.mesh!, menu.links.indexOf(menu.title), place, 1e6, 1, 0.7 * (trip ? connected : slid / reach()), { oldest: 420, span: [0, 1e6] });
+  else if (title && connected) {
     scene.frame(inside?.[trip!.arrived ? 1 : 0]);
     scene.pulse(current.mesh!, current.cell.traces.indexOf(title), trip?.arrived ? trip.distance : zero, 1e6, 1, 0.55 * connected, { oldest: 420, span: [1, 1e6] });
   }
@@ -554,11 +609,12 @@ function dropTrail() {
   trail = undefined;
 }
 
-const busy = () => Boolean(trip || wave || trail || sent.length || links.size || performance.now() - lit < 520);
+const busy = () => Boolean(sliding || trip || wave || trail || sent.length || links.size || performance.now() - lit < 520);
 
 function tick(now: number) {
+  if (sliding) glide(now);
   if (trip) move(now);
-  if (now >= nextSent && !trip && ![...links.values()].some(({ on }) => on)) {
+  if (now >= nextSent && !trip && !slid && ![...links.values()].some(({ on }) => on)) {
     send(now);
     nextSent = now + 1500 + Math.random() * 2000;
   }
@@ -588,14 +644,40 @@ canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
 canvas.addEventListener("webglcontextrestored", () => {
   endTrip();
   trail = undefined;
-  for (const station of stations.values()) station.cell = station.mesh = undefined;
+  for (const station of [menu, ...stations.values()]) station.cell = station.mesh = undefined;
   light();
   rebuild();
 });
 stage.addEventListener("scroll", () => {
   root.classList.toggle("moved", stage.scrollTop > 8);
+  passing ||= window.setTimeout(follow, 140);
   run();
 }, { passive: true });
+
+let passing = 0;
+let passed: HTMLElement | undefined;
+let rest = 0;
+/** On a small screen the parts are scrolled under the display, which shows them from the first to the last. */
+function follow() {
+  passing = 0;
+  // Coming back, it still shows what was opened.
+  if (current.display === undefined || wide.matches || trip || slid || Math.abs(stage.scrollTop - current.scroll) < 4) return;
+  const parts = current.links.filter((link) => link.matches(".chip"));
+  const at = Math.round((stage.scrollTop / (current.height - height)) * (parts.length - 1));
+  const part = parts[clampTo(at, 0, parts.length - 1)];
+  const leave = () => {
+    passed?.dispatchEvent(new PointerEvent("pointerleave"));
+    passed = undefined;
+  };
+  clearTimeout(rest);
+  rest = window.setTimeout(leave, 1200);
+  if (part === passed) return;
+  leave();
+  passed = part;
+  part.dispatchEvent(new PointerEvent("pointerenter"));
+  // The next ones are there in time.
+  for (const next of parts.slice(Math.max(0, at - 4), at + 5)) find<HTMLImageElement>(`.shot[href="${next.getAttribute("href")}"] img`, current.element).loading = "eager";
+}
 
 /* ---------- Camera ---------- */
 
@@ -608,6 +690,7 @@ function put({ element }: Station, pose?: Pose, { x, y } = zero) {
 const opensFrom = (parent: Station, child: Station) => child.parent === parent.path && Boolean(door(parent.cell!, linkTo(parent, child.path), "right", width, parent.height));
 /** Whether the way to another board is up or down. */
 function wayTo(from: Station, to: Station): Side {
+  if (from === menu) return sideOf(menu, menu.links[linkTo(menu, to.path)]) < 0 ? "top" : "bottom";
   // The order of the headings is the one from the top down.
   const order = places().map(({ path }) => path);
   const [a, b] = [from, to].map(({ path, parent }) => order.indexOf(parent ?? path));
@@ -645,7 +728,9 @@ function stretch(points: Point[], { left, top, right, bottom }: Box): Point[] | 
 /** The way of the light on a board, from a word or a part to the edge of what is seen of it. */
 function wayOut(station: Station, link: number, side: Side, scroll: number) {
   const cell = station.cell!;
-  const trace = door(cell, link, side, width, station.height)!;
+  let trace = door(cell, link, side, width, station.height)!;
+  // The display has come along with the scrolling.
+  if (trace === cell.exits[link]) trace = { ...trace, points: trace.points.map(({ x, y }) => ({ x, y: y + stuckAt(station, scroll) })) };
   const view = { left: 0, top: scroll, right: width, bottom: scroll + height };
   const seen = (points: Point[]) => {
     const part = stretch(points, view);
@@ -657,20 +742,32 @@ function wayOut(station: Station, link: number, side: Side, scroll: number) {
   };
   return { trace, view, seen };
 }
+/** How far the display on a board is from its place, when it stays on the screen while the rest is scrolled. */
+const stuckAt = ({ display }: Station, scroll: number) => (display === undefined || wide.matches ? 0 : Math.max(0, scroll - display + stickAt()));
+const stickAt = () => header.offsetHeight + 10;
 /** A long board fades out a bit further than it is seen, instead of reaching over the next one. */
 function fade({ element, height: whole }: Station, scroll: number) {
   if (whole <= height) return;
   const edge = 110;
   element.style.maskImage = `linear-gradient(#0000 ${scroll - edge}px, #000 ${scroll}px ${scroll + height}px, #0000 ${scroll + height + edge}px)`;
 }
+/** The display is where scrolling has it, while the camera moves the board instead of that. */
+function hold(station: Station, scroll?: number) {
+  const display = station.element.querySelector<HTMLElement>(".monitor");
+  const by = scroll === undefined ? 0 : stuckAt(station, scroll);
+  if (display) display.style.translate = by ? `0 ${by}px` : "";
+}
 const tip = (points: Point[]) => points[points.length - 1];
 const clampTo = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 function fly(to: Station, animate: boolean) {
   return new Promise<void>((done) => {
-    const from = current;
+    if (sliding) glide(Infinity);
+    const source = current;
+    const from = shown();
+    const beside = from === menu ? { x: -reach(), y: -stage.scrollTop } : undefined;
     const down = from.parent === to.path ? to.scroll : 0;
-    from.scroll = stage.scrollTop;
+    source.scroll = stage.scrollTop;
     sent = [];
     wave = undefined;
     dropTrail();
@@ -680,7 +777,7 @@ function fly(to: Station, animate: boolean) {
       disconnect();
       ready(to);
       arrive(to);
-      ground(to, down);
+      ground(to, down, source);
       if (animate) stage.animate([{ opacity: 0 }, { opacity: 1 }], 180);
       to.element.classList.remove("unseen");
       settleAt(from);
@@ -689,15 +786,12 @@ function fly(to: Station, animate: boolean) {
     }
 
     const [a, b] = [ready(from), ready(to)];
-    // At its beginning, or where what comes back was opened.
-    const opened = to.links[linkTo(to, from.path)];
-    turn(to, opened && to.pages?.contains(opened) ? pageWith(to, opened) : 0, false);
     // Back from a board is the same way as to it.
     const [opens, closes] = [opensFrom(from, to), opensFrom(to, from)];
     const side = opens ? "right" : closes ? "top" : wayTo(from, to);
     const into = opens ? "top" : closes ? "right" : opposite[side];
     const chosen = [to.path, to.parent, `/${to.path.split("/")[1]}/`].reduce((found, path) => (found < 0 && path ? linkTo(from, path) : found), -1);
-    const entry = closes ? linkTo(to, from.path) : to === home ? linkTo(home, from.parent ?? from.path) : -1;
+    const entry = closes ? linkTo(to, from.path) : to === home ? linkTo(home, source.parent ?? source.path) : -1;
     if (!closes) reachedFrom(to, into);
     const [exit, entrance] = [wayOut(from, chosen, side, from.scroll), wayOut(to, entry, into, down)];
     const link = exit.trace === a.titles[side] ? -1 : chosen;
@@ -706,10 +800,10 @@ function fly(to: Station, animate: boolean) {
     // How far the camera goes. Nothing is ever in the way between two boards, so it always goes straight.
     const pitch = pitchOn();
     const [last, first] = [tip(out), tip(inward)];
-    const beside = opens ? besides(width, height, last.y - from.scroll) : besides(width, height, first.y - down);
+    const over = opens ? besides(width, height, last.y - from.scroll) : besides(width, height, first.y - down);
     const x = clampTo((to.spot.x - from.spot.x) * 0.7, -1, 1) * 0.4 * width;
     const y = height + gapFor(height, x, pitch);
-    const [across, along] = opens ? [beside.x, beside.y] : closes ? [-beside.x, -beside.y] : [x, side === "top" ? -y : y];
+    const [across, along] = opens ? [over.x, over.y] : closes ? [-over.x, -over.y] : [x, side === "top" ? -y : y];
     const distance = { x: across, y: along + from.scroll - down };
     const shift = ({ x, y }: Point) => ({ x: x + distance.x, y: y + distance.y });
     const inside = inward.slice().reverse().map(shift);
@@ -743,7 +837,7 @@ function fly(to: Station, animate: boolean) {
       return near.map((value, i) => value + (far[i] - value) * share) as [number, number, number, number];
     };
     trip = {
-      flight, from, to, distance, scroll: [from.scroll, down], tones, link, views,
+      flight, from, to, source, beside, distance, scroll: [from.scroll, down], tones, link, views,
       land: scene.mesh(traces.map((trace) => ({ ...trace, points: trace.points.map(back), bundle: 0, delay: 0 })), mixed, (point) => between(shift(point)).share, pitch),
       // Only the light in it is drawn, by when it gets where.
       way: scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap, pads: gap && [0, 0], open }], () => [0, 0, 0, 0], () => 1, pitch, (length) => flight.when(length)),
@@ -758,15 +852,23 @@ function fly(to: Station, animate: boolean) {
     }
     for (const { element } of stations.values()) element.inert = true;
     root.classList.add("flying");
+    if (beside) {
+      slid = 0;
+      root.classList.remove("menu-open");
+      button.setAttribute("aria-expanded", "false");
+    }
     root.style.setProperty("--trip", `${Math.round(flight.duration)}ms`);
     from.ground.classList.remove("on");
     to.ground.classList.add("on");
-    from.element.classList.remove("settled");
-    for (const { element } of [from, to]) element.classList.add("near");
+    source.element.classList.remove("settled");
+    for (const { element } of [from, to, source]) element.classList.add("near");
+    if (beside) put(source, zero, beside);
     put(from, { x: 0, y: from.scroll });
     put(to, { x: 0, y: from.scroll }, distance);
-    fade(from, from.scroll);
+    fade(source, source.scroll);
     fade(to, down);
+    hold(source, source.scroll);
+    hold(to, down);
     stage.scrollTop = 0;
     under.style.height = `${height}px`;
     if (from === home) flare();
@@ -775,7 +877,7 @@ function fly(to: Station, animate: boolean) {
 }
 
 function move(now: number) {
-  const { flight, from, to, distance, scroll, done } = trip!;
+  const { flight, from, to, source, beside, distance, scroll, done } = trip!;
   // After a stall the camera carries on from where it was instead of jumping ahead.
   const passed = Math.min(34, now - last);
   trip!.rate += ((trip!.back ? -1 : 1) - trip!.rate) * (1 - Math.exp(-passed / 80));
@@ -790,11 +892,12 @@ function move(now: number) {
     else trail = { mesh: way, offset: { x: -distance.x, y: -distance.y }, at, tint: [...tones, turning(flight)] };
     if (wave && back) wave = undefined;
     if (back) arrive(from);
-    ground(current, scroll[back ? 0 : 1], from, to);
-    settleAt(back ? to : from);
+    ground(current, scroll[back ? 0 : 1], source, from, to);
+    settleAt(back ? to : source);
     return done();
   }
   const pose = flight.pose(at);
+  if (beside) put(source, pose, beside);
   put(from, pose);
   put(to, pose, distance);
   if (!back && !trip!.arrived && at >= trip!.landed) {
@@ -811,6 +914,8 @@ function ground(station: Station, down: number, ...both: Station[]) {
     put(other);
     other.element.classList.remove("near");
     other.element.style.maskImage = "";
+    hold(other);
+    other.element.style.opacity = "";
     dull(other.title);
     for (const link of other.links) link.classList.remove("on");
   }
@@ -819,7 +924,7 @@ function ground(station: Station, down: number, ...both: Station[]) {
     ground.classList.toggle("on", ground === station.ground);
   }
   under.style.height = `${station.height}px`;
-  root.classList.toggle("fits", !wide.matches && station.height <= height);
+  slide(0);
   stage.scrollTop = down;
   header.dataset.tone = station.element.dataset.tone;
 }
@@ -884,13 +989,13 @@ function reveal(away = zero) {
 
 function endTrip() {
   if (!trip) return;
-  const { from, to, land, way, scroll, done } = trip;
+  const { from, to, source, land, way, scroll, done } = trip;
   trip = undefined;
   for (const mesh of [land, way]) scene?.drop(mesh);
   disconnect();
   if (current !== to) arrive(to);
-  ground(to, scroll[1], from, to);
-  settleAt(from);
+  ground(to, scroll[1], source, from, to);
+  settleAt(source);
   done();
 }
 
@@ -908,7 +1013,7 @@ async function go(path: string, { push = true, animate = true } = {}) {
   const again = wanted === path;
   wanted = path;
   if (push && path !== location.pathname) history.pushState(null, "", path);
-  if (again) return;
+  if (again) return void closeMenu();
   try {
     let to = stations.get(path);
     if (!to) {
@@ -933,7 +1038,10 @@ async function travel(to: Station, animate: boolean): Promise<void> {
     await landing;
     if (wanted !== to.path) return;
   }
-  if (to !== current) await (landing = fly(to, animate));
+  // From the menu there is a way to all of the others, but not to where it is opened from.
+  const link = menu.links[linkTo(menu, to.path)];
+  if (!link || link === menu.title) await closeMenu();
+  if (wanted === to.path && to !== current) await (landing = fly(to, animate));
 }
 
 // The title, language and links in the header, for what is on the screen.
@@ -947,7 +1055,7 @@ function describe(element: HTMLElement) {
   const brand = find<HTMLAnchorElement>(".brand", header);
   if (wanted === "/") brand.setAttribute("aria-current", "page");
   else brand.removeAttribute("aria-current");
-  for (const link of all<HTMLAnchorElement>("[data-language-choice]", header)) {
+  for (const link of all<HTMLAnchorElement>("[data-language-choice]")) {
     const other = link.dataset.languageChoice === "en" ? hrefEn : hrefFi;
     link.href = other ?? `${wanted}?lang=${link.dataset.languageChoice}`;
     link.toggleAttribute("data-language-in-place", !other);
@@ -976,16 +1084,12 @@ for (const type of ["pointerover", "focusin", "touchstart"]) {
 /* ---------- Scroll, swipe and keys ---------- */
 
 const step = (by: number) => {
+  // Without the headings in sight nobody would know why.
+  if (!wide.matches) return;
   const order = places();
   const at = order.indexOf(current);
   const next = at < 0 ? undefined : order[at + by];
   if (next) go(next.path);
-};
-/** From one page of the same kind to the next. */
-const beside = (by: number) => {
-  const words = current.links.filter((link): link is HTMLAnchorElement => link.matches(".menu a"));
-  const next = by < 0 ? words.filter((link) => sideOf(current, link) < 0).pop() : words.find((link) => sideOf(current, link) > 0);
-  if (next) go(next.pathname);
 };
 const canScroll = (by: number) => (by > 0 ? stage.scrollTop + stage.clientHeight < stage.scrollHeight - 2 : stage.scrollTop > 1);
 let lastWheel = 0;
@@ -1014,42 +1118,56 @@ addEventListener("wheel", (event) => {
   step(Math.sign(pushed));
 }, { passive: true });
 
-/** A finger goes on to the next board, or turns the page along with it. */
-let touch: { x: number; y: number; up: boolean; down: boolean; from: number; turns?: boolean } | undefined;
-addEventListener("touchstart", ({ touches }) => {
+/** A finger that goes sideways takes the camera to the menu, or back. */
+let touch: { x: number; y: number; from: number; moves: { x: number; at: number }[]; slides?: boolean } | undefined;
+addEventListener("touchstart", ({ touches, target }) => {
   const [{ clientX: x, clientY: y }] = touches;
-  touch = touches.length === 1 && !trip ? { x, y, up: !canScroll(-1), down: !canScroll(1), from: current.pages?.scrollLeft ?? 0 } : undefined;
+  const own = (target as Element).closest?.("pre, table");
+  const free = !wide.matches && !trip && !root.classList.contains("powering") && !(own && own.scrollWidth > own.clientWidth);
+  touch = touches.length === 1 && free ? { x, y, from: slid, moves: [] } : undefined;
 }, { passive: true });
 addEventListener("touchmove", ({ touches }) => {
   if (!touch) return;
   const [x, y] = [touches[0].clientX - touch.x, touches[0].clientY - touch.y];
-  if (!touch.turns && Math.abs(y) > 44 && Math.abs(y) > Math.abs(x) * 1.3) {
-    const by = y < 0 ? 1 : -1;
-    const free = by > 0 ? touch.down : touch.up;
-    touch = undefined;
-    if (free) current.parent ? beside(by) : step(by);
-  } else if (touch.turns || (pagesOf(current) > 1 && Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.3)) {
-    touch.turns = true;
-    current.pages!.scrollLeft = touch.from - x;
+  if (!touch.slides) {
+    if (Math.hypot(x, y) < 12) return;
+    // Up and down is for reading, and there is nothing further left or right.
+    if (Math.abs(x) < Math.abs(y) * 1.6 || (x < 0) === slid > 0) return void (touch = undefined);
+    reachFor();
+    sliding = undefined;
+    // From here on, without a jump.
+    touch.x += x;
+    touch.slides = true;
   }
+  touch.moves.push({ x, at: performance.now() });
+  slide(clampTo(touch.from - (touches[0].clientX - touch.x), 0.01, reach()));
+  run();
 }, { passive: true });
 for (const type of ["touchend", "touchcancel"] as const) {
-  addEventListener(type, ({ changedTouches }) => {
-    if (touch?.turns) {
-      const x = changedTouches[0].clientX - touch.x;
-      turn(current, Math.round(touch.from / width) + (Math.abs(x) > 36 ? -Math.sign(x) : 0));
+  addEventListener(type, () => {
+    if (touch?.slides) {
+      // Fast enough, or far enough.
+      const late = touch.moves.filter(({ at }) => at > performance.now() - 90);
+      const speed = late.length > 1 ? (late[0].x - late[late.length - 1].x) / (late[late.length - 1].at - late[0].at || 1) : 0;
+      const opens = Math.abs(speed) > 0.35 ? speed > 0 : slid > reach() * (touch.from ? 0.7 : 0.3);
+      slideTo(opens ? reach() : 0);
     }
     touch = undefined;
   }, { passive: true });
 }
+button.addEventListener("click", ({ detail }) => (slid ? closeMenu() : openMenu(!detail)));
+// What is still seen of the board takes you back to it.
+document.addEventListener("click", (event) => {
+  if (slid && !trip && !(event.target as Element).closest("a, button")) closeMenu();
+});
 
 const directions: Record<string, Point> = { ArrowDown: { x: 0, y: 1 }, ArrowUp: { x: 0, y: -1 }, ArrowRight: { x: 1, y: 0 }, ArrowLeft: { x: -1, y: 0 } };
 
 // The closest item in a direction, or the first one of the content when none is chosen yet.
 function neighbour({ x, y }: Point) {
-  const items = all("[data-item]", current.element);
+  const items = all("[data-item]", shown().element);
   const active = document.activeElement as HTMLElement;
-  if (!items.includes(active)) return x + y > 0 ? items.find((item) => current === home || item.closest(".pane")) : undefined;
+  if (!items.includes(active)) return x + y > 0 ? items.find((item) => shown() !== current || current === home || item.closest(".pane")) : undefined;
   const centre = (element: Element) => {
     const { left, top, width, height } = element.getBoundingClientRect();
     return { x: left + width / 2, y: top + height / 2 };
@@ -1068,6 +1186,7 @@ function neighbour({ x, y }: Point) {
 
 addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === "Escape" && slid) return void closeMenu(true);
   if (event.key === "Escape") return void go((trip?.to ?? current).parent ?? "/");
   if (trip) return;
   const page = { PageDown: 1, PageUp: -1 }[event.key];
@@ -1090,7 +1209,7 @@ function connectAll(station: Station) {
   station.links.forEach((element, i) => {
     const set = (on: boolean) => {
       element.classList.toggle("on", on);
-      if (station !== current || trip || root.classList.contains("powering")) return;
+      if (station !== shown() || trip || root.classList.contains("powering")) return;
       const trace = ready(station).lanes[i];
       if (!trace) return;
       // Light of its own would only distract from this.
@@ -1110,15 +1229,19 @@ function connectAll(station: Station) {
   });
 }
 
+let display = 0;
 /** What a part is about comes on the display, when the light from it gets there. */
 function show({ element }: Station, part: HTMLElement, after: number) {
   if (!part.matches(".chip")) return;
   const path = part.getAttribute("href");
   clearTimeout(display);
-  display = window.setTimeout(() => tune(element, path), after);
-}
-function tune(element: HTMLElement, path: string | null) {
-  for (const shot of all(".shot", element)) shot.classList.toggle("live", shot.getAttribute("href") === path);
+  const turn = display = window.setTimeout(async () => {
+    const image = find<HTMLImageElement>(`.shot[href="${path}"] img`, element);
+    image.loading = "eager";
+    // The one before stays until this can be shown.
+    await image.decode().catch(() => {});
+    if (turn === display) for (const shot of all(".shot", element)) shot.classList.toggle("live", shot.getAttribute("href") === path);
+  }, after);
 }
 
 /* ---------- Start ---------- */
@@ -1215,6 +1338,11 @@ function measure() {
 light();
 for (const element of all(".place")) settle(element);
 home = stations.get("/")!;
+const headings = find(".drawer");
+headings.dataset.tone = home.element.dataset.tone;
+stage.append(headings);
+menu = { ...boardOf(headings, home.ground), path: "", spot: home.spot, title: headings };
+connectAll(menu);
 current = stations.get(location.pathname) ?? home;
 wanted = location.pathname;
 for (const { element } of stations.values()) {

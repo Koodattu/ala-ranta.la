@@ -22,7 +22,7 @@ export const besides = (width: number, height: number, line: number) => ({ x: Ma
 /** Where a trace crosses the edge of what is seen of a board. */
 type End = Point & Pick<Trace, "loose">;
 /** All of them, from the left to the right or from the top down. */
-function ends(traces: Trace[], view: Box, move: Point): Record<Side, End[]> {
+export function ends(traces: Trace[], view: Box, move: Point): Record<Side, End[]> {
   const found: Record<Side, End[]> = { left: [], top: [], right: [], bottom: [] };
   const { left, top, right, bottom } = view;
   const isIn = ({ x, y }: Point) => x > left && x < right && y > top && y < bottom;
