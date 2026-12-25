@@ -6,7 +6,7 @@ import { bleed, ends, join, margin as rim, over, seam, tab, type Shore } from ".
 import { load } from "./pages";
 import { planOf } from "./plans";
 import { after, door, lengthOf, opposite, pass, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
-import { routeMenu, routeSmall } from "./small";
+import { rail, routeMenu, routeSmall } from "./small";
 import { blend, coolTime, createScene, glowOf, lineWeight, pointAt, pointOnCircle, Wave, type Color, type Fill, type Look, type Mesh, type Pose, type Tone } from "./scene";
 import { behind, partsOn, shapesOf, type Behind } from "./surface";
 
@@ -225,10 +225,10 @@ function ready(station: Station) {
   station.mesh = scene?.mesh(traces, shade, calm, between);
   if (scene && station !== menu) {
     const others = traces.filter((trace) => isStray(station, trace));
-    const lines = behind(others, width, station.height, between);
+    const boxes = [header, ...(station === home ? [portraits, introduction, ...all(".hero-actions", element)] : all("[data-solid], .monitor", element))].filter((part) => part.offsetHeight).map(boxOf).concat(station.words);
+    const lines = behind(others, traces, boxes, width, station.height, between);
     station.behind = { lines, mesh: scene.mesh(lines, (point) => [...station.tone.wire, 0.085 * calm(point)], calm, between) };
-    const boxes = [header, ...(station === home ? [portraits, introduction, ...all(".hero-actions", element)] : all("[data-solid], .monitor", element))].filter((part) => part.offsetHeight).map(boxOf);
-    station.parts = scene.shapes(shapesOf(partsOn(others, traces, [...station.words, ...boxes], width, station.height, between), station.tone));
+    station.parts = scene.shapes(shapesOf(partsOn(others, [...traces, ...lines], boxes, width, station.height, between), station.tone));
   }
   reachedFrom(station, station.side);
   return station.cell;
@@ -809,7 +809,8 @@ function wayOut(station: Station, link: number, side: Side, scroll: number) {
     const part = stretch(points, view);
     if (part) return part;
     // It starts further away: then the light comes along the rail next to the headings.
-    const { x, y } = tip((cell.titles[side] ?? trace).points);
+    const { x: at, y } = tip((cell.titles[side] ?? trace).points);
+    const x = !wide.matches && cell.titles[side] ? rail : at;
     const [from, middle] = [{ left: 0, right: width, top: x, bottom: x }[side], scroll + height / 2];
     return side === "left" || side === "right" ? [{ x: width / 2, y: clampTo(y, scroll, scroll + height) }, { x: from, y: clampTo(y, scroll, scroll + height) }] : [{ x, y: middle }, { x, y: side === "top" ? scroll : scroll + height }];
   };
@@ -901,7 +902,7 @@ function fly(to: Station, animate: boolean) {
     // The light goes into the name of a board and stays there: the ring on the other side of it is dark.
     const { trace } = entrance;
     const open = trace === b.titles[into];
-    const gap = trace.gap && inside.some(({ y }) => Math.abs(y - trace.gap!.y - distance.y) < 1) ? { left: trace.gap.left + distance.x, right: trace.gap.right + distance.x + (open ? 20 : 0), y: trace.gap.y + distance.y } : undefined;
+    const gap = trace.gap && inside.some(({ y }) => Math.abs(y - trace.gap!.y - distance.y) < 1) ? { left: trace.gap.left + distance.x, right: trace.gap.right + distance.x + (open && !trace.open ? 20 : 0), y: trace.gap.y + distance.y } : undefined;
     const named = entry < 0 ? to.title : to.links[entry];
     const tones: [Tone, Tone] = [link < 0 ? from.tone : toneOf(from.links[link]), to.tone];
     const unshift = ({ x, y }: Point) => ({ x: x - distance.x, y: y - distance.y });
@@ -1341,15 +1342,17 @@ let entrance: Animation[] = [];
 
 /** The portraits land one after the other, and the last one switches the power on. */
 async function powerOn() {
+  // From here on nothing else shows the page: it would be seen for a moment, and then again without the portraits.
+  root.classList.add("waiting");
   const images = all<HTMLImageElement>("img", portraits);
-  // Browsers may never finish decoding pictures on a page that is still hidden.
-  await Promise.race([Promise.allSettled(images.map((image) => image.decode())), new Promise((resolve) => setTimeout(resolve, 300))]);
+  // The first time they may take a while. Without them it starts late rather than never.
+  await Promise.race([Promise.allSettled(images.map((image) => image.decode())), new Promise((resolve) => setTimeout(resolve, Math.max(300, 4000 - performance.now())))]);
   const drop = 620;
   const delays = [0, 130, 70];
   const contact = 0.7;
   const impact = delays[1] + drop * contact;
   root.classList.add("powering");
-  root.classList.remove("booting");
+  root.classList.remove("booting", "waiting");
   for (const [i, image] of images.entries()) {
     entrance.push(image.animate([
       { transform: "translateY(-9%) scale(1.55)", opacity: 0, easing: "cubic-bezier(.5,0,.85,.55)" },
@@ -1452,6 +1455,8 @@ measure();
 ground(current, 0);
 settleAt();
 const booting = root.classList.contains("booting") && !still.matches && Boolean(scene);
+// Browsers load pages ahead, or in a tab behind another one. What happens first is for someone to see.
+if (document.hidden) await new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
 if (booting && current === home) await powerOn();
 else {
   lightsUp();

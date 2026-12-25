@@ -371,7 +371,8 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       const isAt = (p: Point, pad: Point) => Math.hypot(p.x - pad.x, p.y - pad.y) < 0.01;
       const rings = traces.map(({ points, via, gap, pads, open, starts }) => [
         ...(starts ? [points[0]] : []),
-        ...(pads && gap ? [{ x: gap.left, y: gap.y }, ...(open ? [] : [{ x: gap.right, y: gap.y }])] : via ? points.slice(-1) : []),
+        // An open one has a ring only on the side that it goes on from.
+        ...(pads && gap ? [gap.left, gap.right].map((x) => ({ x, y: gap.y })).filter((pad) => !open || points.some((p) => isAt(p, pad))) : via ? points.slice(-1) : []),
       ]);
       const all = rings.flat();
       for (const [i, trace] of traces.entries()) {

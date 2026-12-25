@@ -403,7 +403,7 @@ function sidelanes({ width, height, pitch, rows }: Front, origin: Point): { trac
     const x = width - 13 - (rows.length - 1 - row) * step;
     const under = origin.y + (rows.length - row - 0.5) * pitch;
     const { gap, way } = pass(word);
-    const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: edge - (rows.length - 1 - row) * apart, y }, { x: edge - (rows.length - 1 - row) * apart, y: height + past }], 6) : [way[1], { x: -past, y }])];
+    const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: edge - (rows.length - 1 - row) * apart, y }, { x: edge - (rows.length - 1 - row) * apart, y: height + past }], 6) : [way[1]])];
     return { points, via: false, bundle: 100 + row, delay: row % 5, gap, pads: row ? padsOf(points, gap) : undefined };
   });
   return { traces: through.slice(), through };
@@ -459,12 +459,20 @@ export const backward = ({ gap: { left, y }, way }: ReturnType<typeof pass>, x: 
   return [...way, { x: turn, y }, { x: turn - level + y, y: level }, { x: -past, y: level }];
 };
 
+/** Where the way back is on the left of the headings, the others go up or down on the right of all these words. */
+export const aside = (words: Box[]) => Math.max(...words.map((word) => pass(word).gap.right)) + 14;
+/** Through a word from the left of it, and up or down next to it. */
+const outward = ({ gap: { left, right, y }, way }: ReturnType<typeof pass>, x: number, toward: -1 | 1, height: number, cut: number): Pick<Trace, "points" | "gap" | "pads" | "open"> =>
+  ({ points: turned([way[1], way[0]], x, toward, height, cut), gap: { left: left - 20, right, y }, pads: [0, right - left], open: true });
+
 /** Adds the lines through the name, and those that fill the rest of the board. */
-export function dress({ width, height, view, plan, solids, back, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number): Cell {
+export function dress({ width, height, view, plan, solids, back, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number, beside: Partial<Record<Side, number>> = {}): Cell {
   const { right, left, y } = name.gap;
   let bundle = traces.length;
   const titles: Cell["titles"] = {};
   const names = (["top", "bottom", ...(back === undefined ? [] : ["left"])] as Side[]).map((side): Trace => {
+    const x = beside[side];
+    if (x !== undefined) return (titles[side] = { ...outward(name, x, side === "top" ? -1 : 1, height, cut), via: false, bundle: bundle++, delay: 0 });
     const points = side === "left" ? [...name.way, { x: -past, y }] : turned(name.way, rail, side === "top" ? -1 : 1, height, cut);
     return (titles[side] = linked
       ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
@@ -508,7 +516,14 @@ export function routeBoard(board: Board): Cell {
   const shared = apart < 6;
   const rail = shared ? Math.max(20, beside - 34) : beside - (Math.max(...turns) + 1) * apart;
   const cut = Math.min(16, (beside + 20 - rail) * 0.6);
-  const lanes: Cell["lanes"] = words.map(({ gap, way }, i) =>
+  // The furthest one from the name turns first, and that of the name after all of them.
+  const columns = ([-1, 1] as const).map((toward) => {
+    const others = ways.flatMap((way, i) => (way === toward && i !== back ? [i] : [])).sort((a, b) => (b - a) * toward);
+    const first = aside([title, ...links.filter((_, i) => ways[i] === toward).map(({ box }) => box)]);
+    return new Map([...others, -1].map((i, n) => [i, first + n * Math.min(size * 1.6, 12)]));
+  });
+  const outside = back === undefined ? undefined : { top: columns[0].get(-1)!, bottom: columns[1].get(-1)! };
+  const lanes: Cell["lanes"] = words.map(({ gap, way }, i) => outside && i !== back ? add([], outward({ gap, way }, columns[ways[i] < 0 ? 0 : 1].get(i)!, ways[i], height, 10)) :
     add(i === back ? backward({ gap, way }, shared ? rail : beside - turns[i] * apart, name.gap.y - size * 1.6) : turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
 
   // Only the name of the board goes on to what is there, if that can be pointed at.
@@ -522,19 +537,20 @@ export function routeBoard(board: Board): Cell {
   const below = ({ left, right, bottom }: Box): Port => ({ x: left + Math.min(26, (right - left) / 2), y: bottom, way: north });
   const plain = (points: Point[]) => points.map(({ x, y }) => ({ x, y }));
   /** Lines fan out from the name side by side, and all end in a level run. Where that gets too steep each turns up or down in a column of its own, and with even less room they share one. */
+  const from = outside ? Math.max(outside.top, outside.bottom) + 4 : right;
   const fan = (ports: Port[]) => ports.map((port): Point[] => {
-    const room = port.x - right;
+    const room = port.x - from;
     const last = port.x - clamp(room * 0.28, 16, 90);
     const rise = port.y - y;
     // The outermost ones above and below start right at the name.
-    const slopeOf = (toward: number) => Math.max(1, Math.max(...ports.map((other) => (other.y - y) * toward)) / (last - right - 12));
+    const slopeOf = (toward: number) => Math.max(1, Math.max(...ports.map((other) => (other.y - y) * toward)) / (last - from - 12));
     const slope = slopeOf(Math.sign(rise));
     if (Math.abs(rise) < 1) return plain([start, port]);
-    if (last - right < 24 || Math.max(slopeOf(1), slopeOf(-1)) > 1.9) {
+    if (last - from < 24 || Math.max(slopeOf(1), slopeOf(-1)) > 1.9) {
       // The furthest one up turns first, and those that go down after all of them.
       const order = ports.filter((other) => Math.abs(other.y - y) >= 1).sort((a, b) => Number(a.y > y) - Number(b.y > y) || Math.abs(b.y - y) - Math.abs(a.y - y));
       const step = Math.min(size * 1.6, (room - 44) / (order.length - 1 || 1));
-      const x = right + room / 2 + (step < 9 ? 0 : (order.indexOf(port) - (order.length - 1) / 2) * step);
+      const x = from + room / 2 + (step < 9 ? 0 : (order.indexOf(port) - (order.length - 1) / 2) * step);
       return plain(wire([start, { x, y }, { x, y: port.y }, port], 12));
     }
     return plain([start, { x: last - Math.abs(rise) / slope, y }, { x: last, y: port.y }, port]);
@@ -626,7 +642,7 @@ export function routeBoard(board: Board): Cell {
 
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
 
-  return dress(board, grid, { traces, lanes, exits }, name, rail, linked, cut);
+  return dress(board, grid, { traces, lanes, exits }, name, rail, linked, cut, outside);
 }
 
 /* ---------- Doors ---------- */

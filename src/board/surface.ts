@@ -6,6 +6,7 @@ import type { Color, Shape, Tone } from "./scene";
 /** A line on the other side, and the one on this side that goes on there. */
 export type Behind = Trace & { from: Trace };
 
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const turnBy = ({ x, y }: Point, eighths: number): Point => {
   const [cos, sin] = [Math.cos((eighths * Math.PI) / 4), Math.sin((eighths * Math.PI) / 4)];
   return { x: x * cos - y * sin, y: x * sin + y * cos };
@@ -30,25 +31,51 @@ function between(a: Point, b: Point, c: Point, d: Point) {
 const keepsOff = (points: Point[], others: Point[][], least: number) =>
   others.every((other) => points.every((b, i) => !i || other.every((d, n) => !n || between(points[i - 1], b, other[n - 1], d) >= least)));
 
-/** From the via that a line ends in on to an edge. They never cross each other there either. */
-export function behind(traces: Trace[], width: number, height: number, pitch: number): Behind[] {
+/** How far a line gets from a point before it comes that close to one of the stretches. */
+function reach(from: Point, way: Point, stretches: [Point, Point][], least: number) {
+  let most = Infinity;
+  for (const stretch of stretches) {
+    // Seen along the way: how far ahead its ends are, and how far aside.
+    const [[p, u], [q, v]] = stretch.map(({ x, y }) => [(x - from.x) * way.x + (y - from.y) * way.y, (y - from.y) * way.x - (x - from.x) * way.y]);
+    if (Math.min(u, v) >= least || Math.max(u, v) <= -least) continue;
+    const at = (aside: number) => (u === v ? p : p + ((q - p) * (clamp(aside, Math.min(u, v), Math.max(u, v)) - u)) / (v - u));
+    const [a, b] = u === v ? [p, q] : [at(-least), at(least)];
+    if (Math.max(a, b) > 0.01) most = Math.min(most, Math.min(a, b) - least);
+  }
+  return most;
+}
+
+/** From the via that a line ends in on to another one, wherever there is room. They cross nothing, on either side. */
+export function behind(traces: Trace[], taken: Trace[], solids: Box[], width: number, height: number, pitch: number): Behind[] {
   const found: Behind[] = [];
-  const isIn = ({ x, y }: Point) => x > 20 && y > 20 && x < width - 20 && y < height - 20;
+  const edge = 24;
+  const stretchesOf = (points: Point[]) => points.slice(1).map((b, i): [Point, Point] => [points[i], b]);
+  const boxOf = ({ left, top, right, bottom }: Box, more: number) =>
+    stretchesOf([{ x: left - more, y: top - more }, { x: right + more, y: top - more }, { x: right + more, y: bottom + more }, { x: left - more, y: bottom + more }, { x: left - more, y: top - more }]);
+  const stretches = [...taken.flatMap(({ points }) => stretchesOf(points)), ...solids.flatMap((solid) => boxOf(solid, 8)), ...boxOf({ left: edge, top: edge, right: width - edge, bottom: height - edge }, 0)];
   for (const from of traces) {
     const { points, via, pads, bundle } = from;
     const end = points[points.length - 1];
-    if (!via || pads || !isIn(end)) continue;
+    if (!via || pads || end.x < edge || end.y < edge || end.x > width - edge || end.y > height - edge) continue;
     const ahead = wayOf(points[points.length - 2], end);
+    let [best, longest] = [[] as Point[], pitch * 7];
     for (let tries = 0; tries < 7; tries++) {
       // Next to each other they turn the same way.
       const random = (n: number) => noise(bundle * 31 + tries * 7 + n);
-      const way = turnBy(ahead, [0, 1, -1, 2, -2][Math.floor(random(0) * 5)]);
-      const bend = onward(end, way, (5 + random(1) * 24) * pitch);
-      const path = [end, bend, onward(bend, turnBy(way, random(2) < 0.5 ? 1 : -1), width + height)];
-      if (!keepsOff(path, found.map(({ points }) => points), pitch * 1.5)) continue;
-      found.push({ points: path, via: false, bundle, delay: from.delay, from });
-      break;
+      const path = [end];
+      let way = turnBy(ahead, [0, 1, -1, 2, -2][Math.floor(random(0) * 5)]);
+      for (const wanted of [5 + random(1) * 24, 60]) {
+        const last = path[path.length - 1];
+        const run = Math.min(wanted * pitch, reach(last, way, stretches, pitch * 0.95) - pitch * 0.4);
+        if (run < pitch * 3) break;
+        path.push(onward(last, way, run));
+        way = turnBy(way, random(2) < 0.5 ? 1 : -1);
+      }
+      if (lengthOf(path) > longest) [best, longest] = [path, lengthOf(path)];
     }
+    if (!best.length) continue;
+    found.push({ points: best, via: true, bundle, delay: from.delay, from });
+    stretches.push(...stretchesOf(best));
   }
   return found;
 }

@@ -103,7 +103,7 @@ const jsonLd = {
         if ((arrival || visit === "reload") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           document.documentElement.classList.add("booting");
           // Leave the page usable even if the animation module never loads.
-          setTimeout(() => document.documentElement.classList.remove("booting"), 1800);
+          setTimeout(() => document.documentElement.classList.remove("booting"), 4000);
         }
       </script>
     )}

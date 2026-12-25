@@ -131,7 +131,7 @@
   overscroll-behavior: none;
 }
 
-.booting body {
+:is(.booting, .waiting) body {
   visibility: hidden;
 }
 

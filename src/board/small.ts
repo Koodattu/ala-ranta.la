@@ -1,12 +1,14 @@
 // Where the traces run on a small screen. There the name of a board is above what is on it, and
 // the headings are on a board of their own. Each line still has its own way.
 import { Grid } from "./router";
-import { backward, center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
+import { aside, backward, center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
 
 /** The distance between lines next to each other. */
 const step = 8;
 /** Of the one through the name, from the left. The headings are next to it. */
-const rail = 6;
+export const rail = 4.5;
+/** From there to the next one. */
+const beside = rail + 6;
 
 export function routeSmall(board: Board): Cell {
   const { width, height, view, pitch, title, links, solids, dock, monitor, brink } = board;
@@ -50,16 +52,14 @@ export function routeSmall(board: Board): Cell {
     // Side by side around the end of the name, back under it, and down next to what is on the board.
     const items = of("way", "part", "text").filter(({ kind, opens }) => kind === "way" || opens).sort((a, b) => a.box.top - b.box.top);
     const between = Math.min(step, (width - 12 - right - 12) / (items.length - 1 || 1));
-    /** Of those on the left, where the second one is `from` the edge. */
-    const apart = (from: number) => Math.min(step, (from - 5) / (items.length - 2 || 1));
     items.forEach(({ box, mark, kind, i }, n) => {
       const outer = items.length - 1 - n;
       const [turn, level] = [right + 12 + outer * between, title.bottom + 9 + outer * step];
-      const gap: Gap = kind === "way" ? pass(box).gap : { left: box.left - 15, right: box.right + 15, y: center(box).y };
+      const gap: Gap = kind === "way" ? pass(box).gap : { left: box.left - (mark ? 15 : 12), right: box.right + 15, y: center(box).y };
       // The first one goes straight down to where it ends, the next ones pass on the left of it.
       const first = mark ? center(mark).x : gap.left;
-      const second = mark ? mark.left - 11 : gap.left - step;
-      const x = n ? second - (n - 1) * apart(second) : first;
+      const second = mark ? mark.left - 11 : gap.left;
+      const x = n ? second - (n - (mark ? 1 : 0)) * Math.min(step, (second - beside) / (items.length - (mark ? 2 : 1) || 1)) : first;
       const at = mark ? center(mark).y : gap.y;
       const around = wire([start, { x: turn, y }, { x: turn, y: level }, { x, y: level }, ...(n ? [{ x, y: at }, { x: first, y: at }] : [{ x, y: gap.y }])], 8);
       const points = [...around, ...(mark ? [{ x: first, y: gap.y }, { x: gap.left, y: gap.y }] : []), { x: gap.right, y: gap.y }, { x: brink ?? far, y: gap.y }]
@@ -86,7 +86,9 @@ export function routeSmall(board: Board): Cell {
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
   // Next to a long text there is no room for any others.
   const filled = height > view ? { ...board, solids: [{ left: 0, top: 0, right: width, bottom: height }] } : board;
-  return { ...dress(filled, grid, { traces, lanes, exits }, name, rail, true, 6), over };
+  // What is below the name is in the way of that on the other side.
+  const outside = board.back === undefined ? {} : { top: Math.min(beyond, aside([title, links[board.back].box])) };
+  return { ...dress(filled, grid, { traces, lanes, exits }, name, rail, true, 6, outside), over };
 }
 
 /** The board with all the headings, to the right of the one that they are opened from. */
