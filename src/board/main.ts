@@ -1089,18 +1089,21 @@ function flare() {
 
 let wanted = "";
 
+/** The board on a page that was just loaded. */
+function settled(element: HTMLElement, path: string) {
+  const known = stations.get(path);
+  if (known) return known;
+  if (scene && !still.matches) element.classList.add("unseen");
+  return settle(element);
+}
+
 async function go(path: string, { push = true, animate = true } = {}) {
   const again = wanted === path;
   wanted = path;
   if (push && path !== location.pathname) history.pushState(null, "", path);
   if (again) return void closeMenu();
   try {
-    let to = stations.get(path);
-    if (!to) {
-      const element = await load(path);
-      to = stations.get(path) ?? settle(element);
-      if (scene && !still.matches) element.classList.add("unseen");
-    }
+    const to = stations.get(path) ?? settled(await load(path), path);
     if (wanted !== path) return;
     describe(to.element);
     await travel(to, animate);
@@ -1153,11 +1156,17 @@ document.addEventListener("click", (event) => {
 });
 addEventListener("popstate", () => go(location.pathname, { push: false }));
 
-// Fetch a board when someone heads for it.
+// Fetch a board when someone heads for it, and once they stay there, find out where its lines run. A finger may only be scrolling.
+let headed: HTMLAnchorElement | null = null;
 for (const type of ["pointerover", "focusin", "touchstart"]) {
-  document.addEventListener(type, (event) => {
+  document.addEventListener(type, async (event) => {
     const link = (event.target as Element).closest?.("a") ?? null;
-    if (inside(link) && !stations.has(link!.pathname)) load(link!.pathname).catch(() => {});
+    if (link === headed) return;
+    headed = link;
+    if (!link || !inside(link) || stations.get(link.pathname)?.cell) return;
+    const touched = type === "touchstart" || (event as PointerEvent).pointerType === "touch";
+    const [element] = await Promise.all([load(link.pathname).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 60))]);
+    if (element && link === headed && !touched && !trip && !revealing) ready(settled(element, link.pathname));
   }, { passive: true });
 }
 
@@ -1387,9 +1396,14 @@ function warmUp() {
     if (trip || revealing) return warmUp();
     const next = places().find((station) => !station.cell);
     if (!next) return;
-    next.element.classList.add("warm");
+    const { classList } = next.element;
+    classList.add("warm");
     ready(next);
-    warmUp();
+    classList.add("rehearsing");
+    setTimeout(() => {
+      classList.remove("rehearsing");
+      warmUp();
+    }, 90);
   }, 90);
 }
 

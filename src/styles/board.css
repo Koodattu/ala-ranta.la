@@ -203,6 +203,14 @@
   visibility: visible;
 }
 
+/* Out of sight it goes through what will happen to it on a trip, between pixels as well, so that the graphics
+   for that are ready. Any fainter than this and it isn't drawn at all. */
+.board .place.rehearsing {
+  opacity: 0.005;
+  transform: translate(0.4px, 0.4px);
+  will-change: transform;
+}
+
 .board .place:is(.here, .near) {
   z-index: 1;
   opacity: 1;
@@ -218,7 +226,7 @@
 }
 
 /* On the first visit things come on as the light gets to them. */
-.board .unseen :is(.pane > :not(.chips, .modules, .ways), .chips > li, .modules > li, .ways > li) {
+.board .unseen:is(.here, .near, :not(.rehearsing)) :is(.pane > :not(.chips, .modules, .ways), .chips > li, .modules > li, .ways > li) {
   opacity: 0.001;
 }
 
@@ -254,7 +262,7 @@
   content: "";
   position: absolute;
   inset: -72px;
-  background: radial-gradient(ellipse 62% 58% at 12% 46%, color-mix(in oklab, var(--bg), var(--field) 34%), transparent) var(--bg);
+  background: radial-gradient(ellipse 62% 58% at 12% 46% in srgb, color-mix(in oklab, var(--bg), var(--field) 34%), transparent) var(--bg);
   box-shadow: 0 0 0 100vmax var(--bg);
 }
 
@@ -382,8 +390,8 @@ html:not(.board) :is(.under, .ground) {
   --white: color-mix(in srgb, #fff var(--glow, 100%), transparent);
 
   background:
-    linear-gradient(90deg, transparent calc(var(--at) - 10px), var(--white) var(--at), var(--white) calc(var(--at) + 14px), transparent calc(var(--at) + 90px)),
-    linear-gradient(currentcolor, currentcolor);
+    linear-gradient(90deg in srgb, transparent, var(--white) 10% 24%, transparent) calc(var(--at) - 10px) 0 / 100px 100% no-repeat,
+    linear-gradient(in srgb, currentcolor, currentcolor);
   background-clip: text;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -476,6 +484,7 @@ html:not(.board) :is(.under, .ground) {
 
 .chip {
   --leg: 7px;
+  --legs: repeating-linear-gradient(#cfd3d0 0 4px, #0000 4px 10px);
 
   position: relative;
   display: block;
@@ -489,16 +498,14 @@ html:not(.board) :is(.under, .ground) {
   content: "";
   position: absolute;
   inset: 9px calc(var(--leg) * -1);
-  background: repeating-linear-gradient(#cfd3d0 0 4px, #0000 4px 10px);
-  mask: linear-gradient(90deg, #000 var(--leg), transparent 0 calc(100% - var(--leg)), #000 0);
-  transition: background 700ms ease, filter 700ms ease;
+  background:
+    var(--legs) left / var(--leg) 100% no-repeat,
+    var(--legs) right / var(--leg) 100% no-repeat;
 }
 
 .chip:is(.on, :focus-visible)::before,
 :is(.module, .maker):is(.on, :focus-visible) .chip::before {
-  background: repeating-linear-gradient(var(--spark) 0 4px, #0000 4px 10px);
-  filter: drop-shadow(0 0 5px var(--ember));
-  transition-duration: 0s;
+  --legs: repeating-linear-gradient(var(--spark) 0 4px, #0000 4px 10px);
 }
 
 /* Projects: a display, and every project as a chip that is wired to it. */
@@ -709,8 +716,11 @@ html:not(.board) :is(.under, .ground) {
   content: "";
   position: absolute;
   inset: calc(var(--leg) * -1) 9px;
-  background: repeating-linear-gradient(90deg, #cfd3d0 0 4px, #0000 4px 10px);
-  mask: linear-gradient(#000 var(--leg), transparent 0 calc(100% - var(--leg)), #000 0);
+  --legs: repeating-linear-gradient(90deg, #cfd3d0 0 4px, #0000 4px 10px);
+
+  background:
+    var(--legs) top / 100% var(--leg) no-repeat,
+    var(--legs) bottom / 100% var(--leg) no-repeat;
 }
 
 .mark i {
@@ -720,7 +730,7 @@ html:not(.board) :is(.under, .ground) {
 }
 
 :is(.module, .maker):is(.on, :focus-visible) .mark i {
-  filter: brightness(1.15) drop-shadow(0 0 10px var(--ember));
+  filter: brightness(1.15) drop-shadow(0 0 9px var(--ember));
 }
 
 .blog-intro,
@@ -869,14 +879,20 @@ html:not(.board) :is(.under, .ground) {
 
 .fingers {
   --every: calc(var(--pitch, 9px) * 1.35);
+  --metal: linear-gradient(90deg, #a06a22, #f9da93 32%, #e2b055 60%, #c08a35);
+  --finger: 100% calc(var(--every) * 0.72) no-repeat;
 
   position: absolute;
-  top: calc(50% - var(--every) * 2.5);
+  top: calc(50% - var(--every) * 2.36);
   right: 0;
   width: clamp(44px, 8vw, 104px);
-  height: calc(var(--every) * 5);
-  background: linear-gradient(90deg, #a06a22, #e9bd62 16%, #ffe7ab 40%, #e2b055 58%, #c08a35);
-  mask: repeating-linear-gradient(transparent 0 14%, #000 14% 86%, transparent 86% 100%) 0 0 / 100% var(--every);
+  height: calc(var(--every) * 4.72);
+  background:
+    var(--metal) 0 0 / var(--finger),
+    var(--metal) 0 25% / var(--finger),
+    var(--metal) 0 50% / var(--finger),
+    var(--metal) 0 75% / var(--finger),
+    var(--metal) 0 100% / var(--finger);
   transition: filter 900ms ease;
 }
 
