@@ -181,7 +181,8 @@ function ready(station: Station) {
       core,
       stacked: core.bottom < station.words[1].top,
       copy: boxOf(introduction),
-      below: boxOf(find(".hero-actions", element)).bottom,
+      // Without room for the buttons the headings are the last.
+      below: Math.max(boxOf(find(".hero-actions", element)).bottom, tip(station.words).bottom),
     });
     const { left, top, right, bottom } = core;
     station.ground.style.setProperty("--at", `${(left + right) / 2 + bleed}px ${(top + bottom) / 2 + (bottom - top) * 0.07 + bleed}px`);
@@ -831,7 +832,7 @@ function hold(station: Station, scroll?: number) {
   const by = scroll === undefined ? 0 : stuckAt(station, scroll);
   if (display) display.style.translate = by ? `0 ${by}px` : "";
 }
-const tip = (points: Point[]) => points[points.length - 1];
+const tip = <T>(items: T[]) => items[items.length - 1];
 const clampTo = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 function fly(to: Station, animate: boolean) {

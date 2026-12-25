@@ -227,7 +227,7 @@ function burst(front: Front, origin: Point): Trace[] {
           if (dx > 0) {
             // The headings have the first of these, and turn down in front of the rest.
             if (group * lanes + lane < rows.length) continue;
-            lineTo((3.4 + noise(group * 5 + lane) * 2) * band);
+            lineTo(Math.min((3.4 + noise(group * 5 + lane) * 2) * band, sidelane(front, 0) - pitch * 2 - origin.x));
             traces.push({ points, via: true, ...common });
             continue;
           }
@@ -393,14 +393,15 @@ function headings(front: Front, origin: Point): { traces: Trace[]; through: Trac
 }
 
 // The headings are below the portraits: their lanes run along the right edge.
-function sidelanes({ width, height, pitch, rows }: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
-  const step = Math.max(5, pitch);
+const sidelane = ({ width, pitch, rows }: Front, row: number) => width - 13 - (rows.length - 1 - row) * Math.max(5, pitch);
+function sidelanes(front: Front, origin: Point): { traces: Trace[]; through: Trace[] } {
+  const { height, pitch, rows } = front;
   // On the left of the words each goes down next to the others.
   const edge = pass(rows[1]).gap.left - 8;
   const apart = Math.min(8, (edge - 5) / (rows.length - 2));
   const through = rows.map((word, row): Trace => {
     const y = (word.top + word.bottom) / 2;
-    const x = width - 13 - (rows.length - 1 - row) * step;
+    const x = sidelane(front, row);
     const under = origin.y + (rows.length - row - 0.5) * pitch;
     const { gap, way } = pass(word);
     const points = [...wire([{ x: origin.x, y: under }, { x: x - 1, y: under }, { x, y }, way[0]], 10), ...(row ? wire([way[1], { x: edge - (rows.length - 1 - row) * apart, y }, { x: edge - (rows.length - 1 - row) * apart, y: height + past }], 6) : [way[1]])];
@@ -484,6 +485,29 @@ export function dress({ width, height, view, plan, solids, back, wire: [r, g, b]
   strays(grid, width, height, view, plan, (points, group, via) => traces.push({ points, via, bundle: group, delay: ++bundle % 5, loose: true }));
   traces.push(...names);
   return { traces, titles, lanes, exits, origin: { x: right, y }, shade: () => [r, g, b, 0.34], calm: () => 1 };
+}
+
+/** Branches off the last of the `others` that a line gets to, instead of going over it. They all have the same start. */
+function branched(points: Point[], others: Point[][]): Point[] {
+  for (let i = points.length - 1; i > 0; i--) {
+    const [a, b] = [points[i - 1], points[i]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    let best: { share: number; way: Point[] } | undefined;
+    for (const other of others) {
+      for (let n = 1; n < other.length; n++) {
+        const [c, d] = [other[n - 1], other[n]];
+        const [ex, ey] = [d.x - c.x, d.y - c.y];
+        const turn = dx * ey - dy * ex;
+        if (Math.abs(turn) < 0.01) continue;
+        const share = ((c.x - a.x) * ey - (c.y - a.y) * ex) / turn;
+        const along = ((c.x - a.x) * dy - (c.y - a.y) * dx) / turn;
+        if (share < 0 || share > 1 || along < 0 || along > 1 || (best && best.share >= share)) continue;
+        best = { share, way: [...other.slice(0, n), { x: a.x + dx * share, y: a.y + dy * share }] };
+      }
+    }
+    if (best) return [...best.way, ...points.slice(i)].filter((p, n, all) => !n || !isAt(p, all[n - 1]));
+  }
+  return points;
 }
 
 export function routeBoard(board: Board): Cell {
@@ -623,7 +647,7 @@ export function routeBoard(board: Board): Cell {
     } else {
       const isClear = kind !== "text" && !solids.some((solid) => solid.right < box.left && solid.left > right && solid.top < center(box).y && solid.bottom > center(box).y);
       const points = isClear ? fan([facing(box)])[0] : grid.route(start, kind === "text" ? [facing(box, true)] : [facing(box), below(box)], net);
-      if (points) lanes[i] = add(points, { via: kind === "text" });
+      if (points) lanes[i] = add(branched(points, traces.filter((trace) => isAt(trace.points[0], start)).map((trace) => trace.points)), { via: kind === "text" });
     }
   }
   links.forEach(({ box, kind }, i) => {
