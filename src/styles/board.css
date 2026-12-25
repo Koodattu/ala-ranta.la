@@ -1032,6 +1032,11 @@ html:not(.board) .brink {
     touch-action: pan-y pinch-zoom;
   }
 
+  /* It moves with the portraits, and still covers the screen. */
+  .menu-open .ground[data-tone="home"] {
+    right: -100%;
+  }
+
   .menu-open .stage {
     overflow: hidden;
     touch-action: none;

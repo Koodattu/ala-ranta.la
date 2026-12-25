@@ -5,7 +5,7 @@ import { Flight } from "./flight";
 import { besides, corner, ends, gapFor, join, type Shore } from "./land";
 import { load } from "./pages";
 import { planOf } from "./plans";
-import { after, door, lengthOf, opposite, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
+import { after, door, lengthOf, opposite, pass, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
 import { routeMenu, routeSmall } from "./small";
 import { blend, coolTime, createScene, glowOf, lineWeight, pointAt, pointOnCircle, Wave, type Color, type Mesh, type Pose, type Tone } from "./scene";
 
@@ -97,6 +97,8 @@ let home: Station;
 let current: Station;
 /** On a small screen all the headings are on a board of their own, to the right of the current one. */
 let menu: Station;
+/** What the menu is connected to on the current board. */
+let joined: Trace | undefined;
 /** How far the camera is over to the menu. */
 let slid = 0;
 
@@ -149,10 +151,16 @@ function ready(station: Station) {
     const edge = width - reach();
     const { left, right, top, bottom } = { left: 0, right: width, top: stage.scrollTop, bottom: stage.scrollTop + height };
     ready(current);
-    station.cell = routeMenu({
-      height, words: station.words.slice(1), at: links.indexOf(title), edge, wire: station.tone.wire,
-      ends: ends(showing(current), { left, right, top, bottom }, zero).right.map(({ y, loose }) => ({ x: edge, y: y - top, loose })),
-    });
+    const words = station.words.slice(1);
+    const at = links.indexOf(title);
+    const over = ends(showing(current), { left, right, top, bottom }, zero).right.map(({ y, loose, trace }) => ({ x: edge, y: y - top, loose, trace }));
+    // Home has no line for this, but the closest one that comes over from the portraits.
+    const { y } = pass(words[at]).gap;
+    const closest = over.length ? over.reduce((best, end) => (Math.abs(end.y - y) < Math.abs(best.y - y) ? end : best)) : undefined;
+    const own = current.cell!.over;
+    joined = own ?? closest?.trace;
+    const from = own ? own.points[0].y - top : closest?.y ?? y;
+    station.cell = routeMenu({ height, words, at, edge, from, ends: over.filter(({ trace }) => trace !== joined), wire: station.tone.wire });
   } else if (station === home) {
     const core = boxOf(portraits);
     station.cell = routeFront({
@@ -583,8 +591,12 @@ function draw(now: number) {
   // Where you are stays connected, up to its name, until you leave.
   const title = current.cell.titles[current.side];
   const connected = trip && !trip.arrived ? Math.max(0, 1 - trip.at / 300) : Math.min(1, (now - lit) / 500);
-  if (open && !trip?.arrived) scene.pulse(menu.mesh!, menu.links.indexOf(menu.title), place, 1e6, 1, 0.7 * (trip ? connected : slid / reach()), { oldest: 420, span: [0, 1e6] });
-  else if (title && connected) {
+  if (open && !trip?.arrived) {
+    const strength = 0.7 * (trip ? connected : slid / reach());
+    const source = trip?.source ?? current;
+    if (joined) scene.pulse(source.mesh!, source.cell!.traces.indexOf(joined), trip?.beside ?? zero, 1e6, 1, strength, { oldest: 420, span: [0, 1e6] });
+    scene.pulse(menu.mesh!, menu.links.indexOf(menu.title), place, 1e6, 1, strength, { oldest: 420, span: [0, 1e6] });
+  } else if (title && connected) {
     scene.frame(inside?.[trip!.arrived ? 1 : 0]);
     scene.pulse(current.mesh!, current.cell.traces.indexOf(title), trip?.arrived ? trip.distance : zero, 1e6, 1, 0.55 * connected, { oldest: 420, span: [1, 1e6] });
   }
@@ -1159,7 +1171,8 @@ for (const type of ["touchend", "touchcancel"] as const) {
       // Fast enough, or far enough.
       const late = touch.moves.filter(({ at }) => at > performance.now() - 90);
       const speed = late.length > 1 ? (late[0].x - late[late.length - 1].x) / (late[late.length - 1].at - late[0].at || 1) : 0;
-      const opens = Math.abs(speed) > 0.35 ? speed > 0 : slid > reach() * (touch.from ? 0.7 : 0.3);
+      const enough = Math.min(100, reach() * 0.3);
+      const opens = Math.abs(speed) > 0.35 ? speed > 0 : slid > (touch.from ? reach() - enough : enough);
       slideTo(opens ? reach() : 0);
     }
     touch = undefined;

@@ -36,6 +36,8 @@ export type Cell = {
   lanes: (Trace | undefined)[];
   /** The last part of those that all leave from the same place. */
   exits: (Trace | undefined)[];
+  /** From the name over to the menu, on a small screen. */
+  over?: Trace;
   /** Where light comes out from. */
   origin: Point;
   /** Color and opacity of a trace at rest. */

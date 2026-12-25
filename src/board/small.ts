@@ -80,10 +80,13 @@ export function routeSmall(board: Board): Cell {
   const beyond = width - 12;
   for (const { box, i } of of("button")) lanes[i] = add(wire([start, { x: beyond, y }, { x: beyond, y: center(box).y }, { x: box.right, y: center(box).y }], 8));
 
+  // On to the menu, which is over there.
+  const over = add([maker ? { x: maker.box.right, y } : start, { x: far, y }]);
+
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
   // Next to a long text there is no room for any others.
   const filled = height > view ? { ...board, solids: [{ left: 0, top: 0, right: width, bottom: height }] } : board;
-  return dress(filled, grid, { traces, lanes, exits }, name, rail, links.some(({ kind }) => kind !== "word" && kind !== "hidden"), 6);
+  return { ...dress(filled, grid, { traces, lanes, exits }, name, rail, true, 6), over };
 }
 
 /** The board with all the headings, to the right of the one that they are opened from. */
@@ -92,26 +95,30 @@ export type Menu = {
   /** The headings, and which of them the other board belongs to. */
   words: Box[];
   at: number;
-  /** Where the other board ends, and what leads over that edge. */
+  /** Where the other board ends, what leads over that edge, and where the line comes over that the word is on. */
   edge: number;
+  from: number;
   ends: (Point & Pick<Trace, "loose">)[];
   wire: Board["wire"];
 };
 
-export function routeMenu({ height, words, at, edge, ends, wire: [r, g, b] }: Menu): Cell {
+export function routeMenu({ height, words, at, edge, from, ends, wire: [r, g, b] }: Menu): Cell {
   const ways = words.map(pass);
   const first = ways[0].gap.left - 10;
+  const { y: level } = ways[at].gap;
+  // A small step is one slope, a larger one has two corners.
+  const slope = Math.abs(from - level) < 24 ? Math.abs(from - level) / 2 : 0;
   const traces = ways.map(({ gap, way }, i): Trace => {
-    // The one that you are at leads there. The others go up and down next to each other.
+    // The one that you are at is on the line from there. The others go up and down next to each other.
     const turns = i < at ? i : words.length - 1 - i;
-    const points = i === at ? [...way, { x: edge + 12, y: gap.y }] : turned(way, first - turns * step, i < at ? -1 : 1, height, 8);
+    const points = i === at ? [...way, ...wire([way[way.length - 1], { x: edge + 18 + slope, y: level }, { x: edge + 18 - slope, y: from }, { x: edge, y: from }], slope ? 0 : 8).slice(1)] : turned(way, first - turns * (step - 1), i < at ? -1 : 1, height, 8);
     return { points, via: false, bundle: i, delay: i % 5, gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true };
   });
   const lanes = traces.slice();
   // Whatever else comes over from the board ends there. Where there is no room for rings, it fades out.
-  const over = ends.filter(({ y }) => Math.abs(y - ways[at].gap.y) > 12);
-  const dense = new Set(over.filter((end) => over.some((other) => other !== end && Math.abs(other.y - end.y) < 9)).map(({ y }) => y));
-  for (const { x, y, loose } of over) traces.push({ points: [{ x, y }, { x: x + (dense.has(y) ? 60 : 12), y }], via: !dense.has(y), bundle: traces.length, delay: 0, loose });
-  const shade = ({ x, y }: Point): [number, number, number, number] => [r, g, b, 0.34 * (dense.has(y) ? Math.min(1, Math.max(0, 1 - (x - edge) / 60)) : 1)];
-  return { traces, titles: {}, lanes, exits: [], origin: { x: edge, y: ways[at].gap.y }, shade, calm: () => 1 };
+  const dense = new Map(ends.filter((end) => ends.some((other) => other !== end && Math.abs(other.y - end.y) < 14))
+    .map(({ y }) => [y, (y - from) * (y - level) > 0 ? 60 : 12]));
+  for (const { x, y, loose } of ends) traces.push({ points: [{ x, y }, { x: x + (dense.get(y) ?? 7), y }], via: !dense.has(y), bundle: traces.length, delay: 0, loose });
+  const shade = ({ x, y }: Point): [number, number, number, number] => [r, g, b, dense.has(y) ? 0.2 * Math.max(0, 1 - (x - edge) / dense.get(y)!) : 0.34];
+  return { traces, titles: {}, lanes, exits: [], origin: { x: edge, y: level }, shade, calm: () => 1 };
 }

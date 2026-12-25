@@ -20,13 +20,14 @@ export const gapFor = (size: number, aside: number, pitch: number) => Math.round
 export const besides = (width: number, height: number, line: number) => ({ x: Math.round(width * 1.1), y: Math.round(line + height * 0.17) });
 
 /** Where a trace crosses the edge of what is seen of a board. */
-type End = Point & Pick<Trace, "loose">;
+type End = Point & Pick<Trace, "loose"> & { trace?: Trace };
 /** All of them, from the left to the right or from the top down. */
 export function ends(traces: Trace[], view: Box, move: Point): Record<Side, End[]> {
   const found: Record<Side, End[]> = { left: [], top: [], right: [], bottom: [] };
   const { left, top, right, bottom } = view;
   const isIn = ({ x, y }: Point) => x > left && x < right && y > top && y < bottom;
-  for (const { points, loose } of traces) {
+  for (const trace of traces) {
+    const { points, loose } = trace;
     for (let i = 1; i < points.length; i++) {
       let [a, b] = [points[i - 1], points[i]].map(({ x, y }) => ({ x: x + move.x, y: y + move.y }));
       if (isIn(a) === isIn(b)) {
@@ -42,7 +43,7 @@ export function ends(traces: Trace[], view: Box, move: Point): Record<Side, End[
         ["top", b.y <= top ? (top - a.y) / (b.y - a.y) : Infinity], ["bottom", b.y >= bottom ? (bottom - a.y) / (b.y - a.y) : Infinity],
       ];
       const [side, share] = shares.reduce((best, other) => (other[1] < best[1] ? other : best));
-      found[side].push({ x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, loose });
+      found[side].push({ x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, loose, trace });
     }
   }
   // Lines that share the last part are one.
