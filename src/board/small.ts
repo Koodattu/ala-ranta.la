@@ -1,7 +1,7 @@
 // Where the traces run on a small screen. There the name of a board is above what is on it, and
 // the headings are on a board of their own. Each line still has its own way.
 import { Grid } from "./router";
-import { center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
+import { backward, center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
 
 /** The distance between lines next to each other. */
 const step = 8;
@@ -32,7 +32,7 @@ export function routeSmall(board: Board): Cell {
   // Back to where the board was opened from.
   for (const { box, i } of of("word")) {
     const { gap, way } = pass(box);
-    lanes[i] = add(turned(way, gap.left - step, -1, height, 6), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true });
+    lanes[i] = add(backward({ gap, way }, gap.left - step, y - step * 1.5), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true });
   }
 
   if (monitor && dock) {

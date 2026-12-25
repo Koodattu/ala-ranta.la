@@ -88,6 +88,8 @@ export type Board = {
   monitor?: Box;
   /** The board ends here. */
   brink?: number;
+  /** It opens from the right edge of another. Which of the headings leads back there. */
+  back?: number;
   wire: [number, number, number];
 };
 
@@ -412,7 +414,7 @@ const mix = (a: number[], b: number[], share: number) => a.map((value, i) => val
 const ramp: [number, [number, number, number, number]][] = [
   [0, [79, 207, 255, 0.3]],
   [0.42, [47, 146, 220, 0.17]],
-  [1, [55, 139, 195, 0.085]],
+  [1, [55, 139, 195, 0.11]],
 ];
 const tone = (at: number) => {
   const i = at < ramp[1][0] ? 1 : 2;
@@ -451,13 +453,19 @@ export const center = ({ left, top, right, bottom }: Box) => ({ x: (left + right
 export const turned = (way: Point[], x: number, toward: -1 | 1, height: number, cut: number) =>
   [way[0], ...wire([way[1], { x, y: way[1].y }, { x, y: toward < 0 ? -past : height + past }], cut)];
 
+/** Through the heading that leads back to where a board was opened from. It goes out next to the line of the name. */
+export const backward = ({ gap: { left, y }, way }: ReturnType<typeof pass>, x: number, level: number) => {
+  const turn = Math.min(left - 6, x + (level - y) / 2);
+  return [...way, { x: turn, y }, { x: turn - level + y, y: level }, { x: -past, y: level }];
+};
+
 /** Adds the lines through the name, and those that fill the rest of the board. */
-export function dress({ width, height, view, plan, solids, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number): Cell {
+export function dress({ width, height, view, plan, solids, back, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number): Cell {
   const { right, left, y } = name.gap;
   let bundle = traces.length;
   const titles: Cell["titles"] = {};
-  const names = ([["top", -1], ["bottom", 1]] as const).map(([side, toward]): Trace => {
-    const points = turned(name.way, rail, toward, height, cut);
+  const names = (["top", "bottom", ...(back === undefined ? [] : ["left"])] as Side[]).map((side): Trace => {
+    const points = side === "left" ? [...name.way, { x: -past, y }] : turned(name.way, rail, side === "top" ? -1 : 1, height, cut);
     return (titles[side] = linked
       ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
       : { points, via: false, bundle: bundle++, delay: 0, gap: { ...name.gap, right: right + 20 }, pads: [0, right - left], open: true });
@@ -471,7 +479,7 @@ export function dress({ width, height, view, plan, solids, wire: [r, g, b] }: Bo
 }
 
 export function routeBoard(board: Board): Cell {
-  const { width, height, pitch, title, ways, links, solids, dock, monitor, brink } = board;
+  const { width, height, pitch, title, ways, links, solids, dock, monitor, brink, back } = board;
   const size = pitch;
   const grid = new Grid({ left: -size * 3, top: -size * 3, right: width + size * 3, bottom: height + size * 3 }, size);
   const far = width + past;
@@ -501,7 +509,7 @@ export function routeBoard(board: Board): Cell {
   const rail = shared ? Math.max(20, beside - 34) : beside - (Math.max(...turns) + 1) * apart;
   const cut = Math.min(16, (beside + 20 - rail) * 0.6);
   const lanes: Cell["lanes"] = words.map(({ gap, way }, i) =>
-    add(turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
+    add(i === back ? backward({ gap, way }, shared ? rail : beside - turns[i] * apart, name.gap.y - size * 1.6) : turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
 
   // Only the name of the board goes on to what is there, if that can be pointed at.
   const { right, y } = name.gap;

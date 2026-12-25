@@ -7,8 +7,13 @@ export type Pose = Point;
 export type Mesh = { traces: Trace[]; array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; ranges: [number, number][]; /** What of it is drawn at rest. */ parts: [number, number][] };
 
 export type Color = [number, number, number];
-/** What electricity looks like on a board: when it is fresh, and as it cools down. */
-export type Tone = { spark: Color; ember: Color; wire: Color };
+/** What electricity looks like on a board: when it is fresh, and as it cools down. And the board itself. */
+export type Tone = { spark: Color; ember: Color; wire: Color; ground: Color };
+/** A box with round corners, turned a `way`. With some `soft` it fades out over that far. */
+export type Shape = { at: Point; way: Point; size: [number, number]; round: number; color: Color; opacity: number; soft: number };
+export type Fill = { array: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
+/** How the traces are drawn: how much wider than usual, and how sharp. As a `moat` it is the bare board next to them. */
+export type Look = { wide?: number; sharp?: number; moat?: Color };
 
 // Light cools behind its front, at the same rate everywhere. Stops are ages in milliseconds,
 // how far it is from the spark to the ember, how dark it is by then, and how much of it shows.
@@ -21,7 +26,7 @@ export const blend = (a: Color, b: Color, share: number) => a.map((value, i) => 
 export const glowOf = ({ spark, ember }: Tone) => blend(spark, ember, 0.45);
 export const coolTime = 4200;
 /** How wide a trace is, in the distance between two. */
-export const lineWeight = 0.36;
+export const lineWeight = 0.47;
 const travel = 2300;
 
 /** Light bursting out over a place from one point. */
@@ -90,14 +95,14 @@ in float along, side, calm;
 flat in float delay;
 uniform sampler2D cooling;
 uniform vec4 tint; // rows of the tones, and from where to where along a trace one becomes the other
-uniform int kind; // 0 at rest, 1 a wave, 2 a pulse
+uniform int kind; // 0 at rest, 1 a wave, 2 a pulse, 3 the board around it
 uniform float weight, sharp, strength, quiet, under;
 uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
 uniform vec4 pulse; // head, speed, direction, oldest
 uniform vec2 span; // where a pulse shows
 uniform float dim, evenly;
-uniform vec3 lamp;
+uniform vec3 lamp, moat;
 out vec4 result;
 
 float ageInWave() {
@@ -110,6 +115,10 @@ void main() {
   float open = strength;
   float away = abs(side);
   float core = clamp((weight * 0.5 - away) * sharp + 0.5, 0.0, 1.0);
+  if (kind == 3) {
+    result = vec4(moat, 1.0) * core * open * min(1.0, color.a * 5.0);
+    return;
+  }
   if (kind == 0) {
     float lit = dim < 1.0 ? mix(dim, 1.0, smoothstep(-60.0, 260.0, ageInWave())) : 1.0;
     lit = mix(1.0, lit, max(calm, evenly));
@@ -165,6 +174,34 @@ void main() {
   result = vec4(tint, 1.0) * a * what.z;
 }`;
 
+const shapeVertex = `${head}
+layout(location=0) in vec2 at;
+layout(location=1) in vec4 more; // place in the box, half its size
+layout(location=2) in vec2 edge; // round, soft
+layout(location=3) in vec4 color;
+uniform vec2 shift, screen;
+out vec4 what, paint;
+out vec2 rim;
+void main() {
+  what = more;
+  rim = edge;
+  paint = color;
+  gl_Position = vec4((at + shift) / screen * vec2(1, -1), 0, 1);
+}`;
+
+const shapeFragment = `${head}
+in vec4 what, paint;
+in vec2 rim;
+uniform float sharp, strength;
+out vec4 result;
+void main() {
+  float round = min(rim.x, min(what.z, what.w));
+  vec2 q = abs(what.xy) - what.zw + round;
+  float away = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round;
+  float inside = rim.y > 0.0 ? smoothstep(rim.y, -rim.y, away) : clamp(0.5 - away * sharp, 0.0, 1.0);
+  result = vec4(paint.rgb, 1.0) * paint.a * inside * strength;
+}`;
+
 export function createScene(canvas: HTMLCanvasElement, background: [number, number, number]) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true })!;
   if (!gl) return undefined;
@@ -190,6 +227,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
   }
   const lines = program(lineVertex, lineFragment);
   const quads = program(quadVertex, sparkFragment);
+  const boxes = program(shapeVertex, shapeFragment);
 
   // A row of colors for each tone.
   const shades = 1050;
@@ -370,6 +408,10 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.deleteVertexArray(array);
       for (const buffer of buffers) gl.deleteBuffer(buffer);
     },
+    dropShapes({ array, buffer }: Fill) {
+      gl.deleteVertexArray(array);
+      gl.deleteBuffer(buffer);
+    },
 
     /** Starts a frame. Light is in this `tone` unless something else is asked for. */
     begin(next: Pose, nextWeight: number, tone: Tone) {
@@ -380,7 +422,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       sparks = [];
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const program of [lines, quads]) {
+      for (const program of [lines, quads, boxes]) {
         program.use();
         gl.uniform2f(program.at("screen"), width / 2, height / 2 + margin);
       }
@@ -400,9 +442,13 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
     },
 
     /** The traces themselves, `dim` ahead of a wave that hasn't got there. Not `evenly`, that is by how calm it is where. A `lamp` lights up what is around it. */
-    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true) {
+    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true, { wide = 1, sharp = 1, moat }: Look = {}) {
       if (strength <= 0) return;
-      setLines(offset, 0, strength, weight * 0.5 + 1);
+      const across = weight * wide;
+      setLines(offset, moat ? 3 : 0, strength, across * 0.5 + 1 / sharp);
+      gl.uniform1f(lines.at("weight"), across);
+      gl.uniform1f(lines.at("sharp"), density * sharp);
+      if (moat) gl.uniform3f(lines.at("moat"), ...(moat.map((value) => value / 255) as Color));
       gl.uniform1f(lines.at("dim"), dim);
       gl.uniform1f(lines.at("evenly"), Number(evenly));
       gl.uniform3f(lines.at("lamp"), lamp?.x ?? 0, lamp?.y ?? 0, lamp ? 3.2 : 0);
@@ -410,6 +456,39 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       even();
       drawAll(mesh);
       light();
+      gl.uniform1f(lines.at("weight"), weight);
+      gl.uniform1f(lines.at("sharp"), density);
+    },
+
+    shapes(all: Shape[]): Fill {
+      const data = all.flatMap(({ at, way, size, round, color, opacity, soft }) => {
+        const [across, along] = size.map((value) => value / 2);
+        return [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([a, b]) => {
+          const [u, v] = [a * (across + soft + 1), b * (along + soft + 1)];
+          return [at.x + way.x * u - way.y * v, at.y + way.y * u + way.x * v, u, v, across, along, round, soft, ...color.map((value) => value / 255), opacity];
+        });
+      });
+      const array = gl.createVertexArray()!;
+      gl.bindVertexArray(array);
+      const buffer = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      for (const [i, size, offset] of [[0, 2, 0], [1, 4, 8], [2, 2, 24], [3, 4, 32]]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.FLOAT, false, 48, offset);
+      }
+      return { array, buffer, count: all.length * 6 };
+    },
+    /** What lies on top of the traces. */
+    fill({ array, count }: Fill, offset: Point, strength = 1) {
+      if (!count) return;
+      boxes.use();
+      gl.uniform2f(boxes.at("shift"), ...shiftOf(offset));
+      gl.uniform1f(boxes.at("sharp"), density);
+      gl.uniform1f(boxes.at("strength"), strength);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(array);
+      gl.drawArrays(gl.TRIANGLES, 0, count);
     },
 
     /** Darkness beyond the front, for a board that hasn't been on yet. */

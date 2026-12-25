@@ -29,7 +29,7 @@ export class Flight {
   constructor(readonly path: Point[], private readonly from: Point, private readonly to: Point, width: number, height: number, late = false) {
     for (let i = 1; i < path.length; i++) this.lengths.push(this.lengths[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
     this.length = this.lengths[path.length - 1];
-    this.travel = clamp(760 + Math.hypot(to.x - from.x, to.y - from.y) * 0.2, 1050, 1550);
+    this.travel = clamp(760 + Math.hypot(to.x - from.x, to.y - from.y) * 0.2, 940, 1550);
     this.duration = this.travel * (late ? 1.2 : 1);
     this.arrival = late ? this.duration : this.travel * 0.92;
 
