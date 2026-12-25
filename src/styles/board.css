@@ -505,7 +505,7 @@ html:not(.board) :is(.under, .ground) {
 
 .chip:is(.on, :focus-visible)::before,
 :is(.module, .maker):is(.on, :focus-visible) .chip::before {
-  --legs: repeating-linear-gradient(var(--spark) 0 4px, #0000 4px 10px);
+  --legs: repeating-linear-gradient(in srgb, var(--spark) 0 4px, color-mix(in srgb, var(--ember) 40%, transparent) 4px 10px);
 }
 
 /* Projects: a display, and every project as a chip that is wired to it. */
