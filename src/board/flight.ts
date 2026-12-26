@@ -10,8 +10,8 @@ const ease = (t: number) => {
   const s = clamp(t) ** 0.8;
   return s * s * s * (s * (s * 6 - 15) + 10);
 };
-/** The light should be this far from the edges of the screen. */
-const inset = 34;
+/** The light should be this far from the edges of the screen. Lines run down close to the sides of it. */
+const [inset, beside] = [34, 6];
 /** Into how many parts the trip and the path are cut, to find out how fast the light should go when. */
 const [moments, places] = [48, 180];
 
@@ -42,26 +42,28 @@ export class Flight {
       const pull = 0.3 + (ease(n / moments) - ease((n - 1) / moments)) * moments;
       const step: number[] = [];
       costs = spots.map(({ x, y }, i) => {
-        const out = Math.max(0, inset - x + camera.x, x - camera.x - width + inset) + Math.max(0, inset - y + camera.y, y - camera.y - height + inset);
+        const out = Math.max(0, beside - x + camera.x, x - camera.x - width + beside) + Math.max(0, inset - y + camera.y, y - camera.y - height + inset);
         let [least, best] = [Infinity, 0];
-        for (let by = 0; by <= Math.min(i, 36); by++) {
+        for (let by = 0; by <= Math.min(i, 60); by++) {
           const cost = costs[i - by] + (by * by) / pull;
           if (cost < least) [least, best] = [cost, by];
         }
         step[i] = best;
-        return least + out * out * 12;
+        return least + out * out * 40;
       });
       steps.unshift(step);
     }
     let at = places;
     let pace = [places, ...steps.map((step) => (at -= step[at]))].reverse().map((place) => (place * this.length) / places);
-    for (let round = 0; round < 8; round++) pace = pace.map((length, n, all) => (n && n < moments ? (all[n - 1] + length * 2 + all[n + 1]) / 4 : length));
+    for (let round = 0; round < 4; round++) pace = pace.map((length, n, all) => (n && n < moments ? (all[n - 1] + length * 2 + all[n + 1]) / 4 : length));
     this.pace = pace;
   }
 
+  /** On whole pixels, like scrolling. In between text is blurred, and jumps when the camera stops. */
   pose(time: number): Pose {
     const share = ease(time / this.travel);
-    return { x: this.from.x + (this.to.x - this.from.x) * share, y: this.from.y + (this.to.y - this.from.y) * share };
+    const at = (from: number, to: number) => (share < 1 ? from + Math.round((to - from) * share * devicePixelRatio) / devicePixelRatio : to);
+    return { x: at(this.from.x, this.to.x), y: at(this.from.y, this.to.y) };
   }
 
   /** How far along the path the light is. */

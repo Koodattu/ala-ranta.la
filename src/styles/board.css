@@ -204,12 +204,11 @@
   visibility: visible;
 }
 
-/* Out of sight it goes through what will happen to it on a trip, between pixels as well, so that the graphics
-   for that are ready. Any fainter than this and it isn't drawn at all. */
+/* Out of sight it goes through what will happen to it on a trip, so that the graphics for that are ready.
+   Any fainter than this and it isn't drawn at all. */
 .board .place.rehearsing {
   opacity: 0.005;
-  transform: translate(0.4px, 0.4px);
-  will-change: transform;
+  transform: translate(4px, 4px);
 }
 
 .board .place:is(.here, .near) {
@@ -218,7 +217,8 @@
   visibility: visible;
 }
 
-.board .place.near {
+/* Layers of their own all along: otherwise they are drawn anew when a trip starts, and again when it ends. */
+.board .place:is(.here, .near, .warm) {
   will-change: transform;
 }
 
@@ -227,7 +227,7 @@
 }
 
 /* On the first visit things come on as the light gets to them. */
-.board .unseen:is(.here, .near, :not(.rehearsing)) :is(.pane > :not(.chips, .modules, .ways), .chips > li, .modules > li, .ways > li) {
+.board .unseen:is(.here, .near, :not(.rehearsing)) :is(.pane > :not(.rack, .modules, .ways), .rack > li, .modules > li, .ways > li) {
   opacity: 0.001;
 }
 
@@ -260,15 +260,16 @@
 
 /* It goes on outside of the screen, as far as a board is seen on a trip. Next to it is the menu. */
 .ground::before {
+  --beyond: 60vmax;
   content: "";
   position: absolute;
-  inset: -72px;
-  background: radial-gradient(ellipse 62% 58% at 12% 46% in srgb, color-mix(in oklab, var(--bg), var(--field) 34%), transparent) var(--bg);
+  inset: calc(var(--beyond) * -1);
+  background: url("/assets/grain.png") 0 0 / 256px, radial-gradient(ellipse 66vw 64vh at calc(var(--beyond) + 9vw) calc(var(--beyond) + 45vh) in srgb, color-mix(in oklab, var(--bg), var(--field) 34%), transparent) var(--bg);
   box-shadow: 0 0 0 100vmax var(--bg);
 }
 
 .ground[data-tone="home"]::before {
-  background: radial-gradient(ellipse var(--size, 60% 50%) at var(--at, 70% 50%), var(--field), #092455 48%, transparent) var(--bg);
+  background: url("/assets/grain.png") 0 0 / 256px, radial-gradient(ellipse var(--size, 60vw 50vh) at var(--at, 70vw 50vh), var(--field), #092455 48%, transparent) var(--bg);
 }
 
 .ground:is(.on, .cut) {
@@ -509,24 +510,27 @@ html:not(.board) :is(.under, .ground) {
   --legs: repeating-linear-gradient(in srgb, var(--spark) 0 4px, color-mix(in srgb, var(--ember) 40%, transparent) 4px 10px);
 }
 
-/* Projects: a display, and every project as a chip that is wired to it. */
+/* Projects: a display, and every project as a cartridge that is wired to it. Together they are as high as the screen. */
+
+[data-place="/projects/"] {
+  --rack: clamp(170px, 32svh, 280px);
+}
 
 .monitor {
   position: relative;
-  border-radius: 12px;
+  border-radius: 16px;
   background: #020806;
   box-shadow:
     inset 0 0 0 1px #ffffff1a,
-    0 0 0 7px #161b1c,
-    0 0 0 8px #ffffff1f,
-    0 22px 50px 6px #0009;
+    0 0 0 9px #161b1c,
+    0 0 0 10px #ffffff1f,
+    0 18px 40px 4px #0008;
   text-shadow: none;
 }
 
 .shot {
   display: none;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  color: var(--muted);
+  color: #c3cdc9;
   text-decoration: none;
 }
 
@@ -547,22 +551,7 @@ html:not(.board) :is(.under, .ground) {
   position: relative;
   display: block;
   overflow: hidden;
-  border-radius: 12px;
-}
-
-/* As high as the text next to it, when that is higher. */
-.shot .screen {
-  align-self: stretch;
-  min-width: 0;
-  padding-top: 56.25%;
-  border-radius: 12px 0 0 12px;
-}
-
-.shot .screen img {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  aspect-ratio: auto;
+  border-radius: 16px;
 }
 
 .screen img {
@@ -573,25 +562,51 @@ html:not(.board) :is(.under, .ground) {
   object-position: left top;
 }
 
-.readout {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 20px 24px;
-  font-size: 0.95rem;
-  line-height: 1.5;
+/* The picture fills the display, and what it is about is over the bottom of that. */
+.shot > * {
+  grid-area: 1 / 1;
 }
 
-.readout .meta {
-  color: var(--accent);
+.shot .screen {
+  padding-top: min(56.25%, max(150px, 100svh - 208px - var(--rack)));
+}
+
+.shot .screen img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+/* Glass: the lines of the picture, and darker towards the edge. */
+.shot .screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(#0000 0 2px, #00000014 2px 3px);
+  box-shadow: inset 0 0 46px #000a, inset 0 0 5px #000c;
+}
+
+.readout {
+  position: relative;
+  display: grid;
+  align-self: end;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 6px 28px;
+  align-items: end;
+  padding: 72px 26px 20px;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(#02080600, #020806d9 45%, #020806f2);
+  font-size: 0.92rem;
+  line-height: 1.45;
 }
 
 .readout b {
-  margin-bottom: 8px;
-  color: var(--text);
-  font-size: 1.35rem;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  color: #fff;
+  font-size: 1.6rem;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
@@ -599,59 +614,153 @@ html:not(.board) :is(.under, .ground) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
+  -webkit-line-clamp: 4;
 }
 
 /* Where the wires go in. */
 .connector {
   position: absolute;
-  right: 8%;
-  bottom: -17px;
-  left: 8%;
+  right: 1%;
+  bottom: -19px;
+  left: 1%;
   height: 10px;
   border-radius: 0 0 3px 3px;
   background: repeating-linear-gradient(90deg, #e8c06a 0 5px, #3a3f3c 5px 9px);
 }
 
-.chips {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 22px 40px;
-  margin: 66px 0 0;
-  padding: 0 0 0 18px;
+.rack {
+  --in: 9px;
+
+  display: flex;
+  gap: clamp(3px, 0.4vw, 6px);
+  height: var(--rack);
+  margin: 60px 0 0;
+  padding: 0;
   list-style: none;
 }
 
-.chips .chip {
-  display: grid;
-  align-content: center;
+.rack li {
+  flex: 1;
+  min-width: 0;
+}
+
+.cart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  min-height: 66px;
-  padding: 6px 10px 6px 13px;
-  color: #aab3b0;
-  font-size: 0.8rem;
-  line-height: 1.18;
+  color: var(--faint);
   text-decoration: none;
+  text-shadow: none;
 }
 
-.chip b {
-  color: #dfe6e3;
+/* Its slot, and the contacts that go into that. */
+.cart::before {
+  content: "";
+  flex: none;
+  height: 7px;
+  border-radius: 2px;
+  background: linear-gradient(#3b4240, #171b1a);
+  box-shadow: 0 1px 0 #0009;
+}
+
+.cart::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 18%;
+  left: 18%;
+  height: 14px;
+  background: repeating-linear-gradient(90deg, #d9b25e 0 3px, #6b5526 3px 5px);
+}
+
+.shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-top: var(--in);
+  padding: 9px 3px 24px;
+  border-radius: 3px 3px 4px 4px;
+  /* Ribs to hold it by. */
+  background:
+    repeating-linear-gradient(#0008 0 2px, #ffffff17 2px 3px, #0000 3px 5px) center calc(100% - 6px) / 62% 13px no-repeat,
+    linear-gradient(90deg, #4a5154, #2b3032 14% 80%, #1a1d1f);
+  box-shadow: inset 0 1px 0 #ffffff2e, 0 7px 12px #0006;
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* The label. */
+.shell b {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  min-width: 0;
+  padding: 8px 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ffffff1f, #fff0 30% 75%, #0003), var(--label);
+  color: #f3f6f4;
+  font-size: 0.74rem;
   font-weight: 600;
-  text-wrap: pretty;
+  line-height: 1.2;
+  letter-spacing: 0;
+  writing-mode: vertical-rl;
 }
 
-.chip span {
-  font-size: 0.72rem;
+.shell b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cart:is(.live, .on, :focus-visible) .shell {
+  transform: translateY(calc(var(--in) * -1));
+}
+
+.cart:is(.on, :focus-visible) .shell {
+  box-shadow: inset 0 1px 0 #ffffff2e, 0 0 0 1px var(--spark), 0 0 16px color-mix(in srgb, var(--ember) 70%, transparent);
+}
+
+.cart:is(.on, :focus-visible) .shell b {
+  background: linear-gradient(90deg, #ffffff38, #ffffff14), var(--label);
+  color: #fff;
+}
+
+.year {
+  flex: none;
+  height: 22px;
+  padding-top: 8px;
+  font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  opacity: 0;
 }
 
-.chip:is(.on, :focus-visible) b {
-  color: var(--accent);
+.year.dated {
+  opacity: 1;
 }
 
-@media (min-width: 900px) and (max-width: 1010px) {
-  .chips {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+@media (max-width: 1200px) {
+  .year {
+    font-size: 0.62rem;
+    letter-spacing: -0.03em;
+  }
+}
+
+@media (max-height: 800px) {
+  .shell b {
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-height: 520px) {
+  .rack {
+    margin-top: 44px;
+  }
+
+  .readout [data-language-copy] {
+    display: none;
   }
 }
 
@@ -1027,19 +1136,6 @@ html:not(.board) .brink {
     margin-right: calc(var(--brink) - 30px);
   }
 
-  .shot {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .shot .screen {
-    border-radius: 12px 12px 0 0;
-  }
-
-  .chips {
-    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-    gap: 22px 38px;
-  }
-
   .about-top,
   .focus-grid,
   .approach-list {
@@ -1317,38 +1413,83 @@ html:not(.board) .brink {
     left: 3%;
   }
 
-  .board .shot .screen {
-    padding-top: min(56.25%, 30svh);
+  .shot .screen {
+    padding-top: min(62%, 34svh);
   }
 
-  .board .shot .readout {
-    padding: 9px 14px 10px;
+  .shot .readout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 44px 14px 12px;
   }
 
-  .board .readout b {
-    margin: 0;
-    font-size: 1.05rem;
+  .readout b {
+    font-size: 1.15rem;
   }
 
-  .board .readout :is(.meta, [data-language-copy]) {
+  .readout [data-language-copy] {
     display: none;
   }
 
-  .board .chips {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(52px, auto);
-    gap: 14px 46px;
-    margin: 0;
-    padding: 46px 36px 0 65px;
+  /* The cartridges lie in a stack, with their labels the right way up. */
+  .rack {
+    flex-direction: column;
+    gap: 7px;
+    height: auto;
+    padding: 0 30px 0 56px;
+    margin: 46px 0 0;
   }
 
-  .board .chips .chip {
-    min-height: 0;
-    padding-block: 5px;
+  .cart {
+    flex-direction: row;
+    align-items: center;
+    height: 46px;
   }
 
-  .board .chips .chip span {
-    display: none;
+  .cart::before {
+    width: 7px;
+    height: 30px;
+    background: linear-gradient(90deg, #3b4240, #171b1a);
+  }
+
+  .cart::after {
+    inset: 10px auto 10px 7px;
+    width: 14px;
+    height: auto;
+    background: repeating-linear-gradient(#d9b25e 0 3px, #6b5526 3px 5px);
+  }
+
+  .shell {
+    align-self: stretch;
+    min-width: 0;
+    margin: 0 0 0 var(--in);
+    padding: 4px 26px 4px 9px;
+    background:
+      repeating-linear-gradient(90deg, #0008 0 2px, #ffffff17 2px 3px, #0000 3px 5px) calc(100% - 7px) center / 13px 62% no-repeat,
+      linear-gradient(#4a5154, #2b3032 14% 80%, #1a1d1f);
+  }
+
+  .shell b {
+    padding: 0 44px 0 11px;
+    background: linear-gradient(#ffffff1f, #fff0 30% 75%, #0003), var(--label);
+    font-size: 0.82rem;
+    writing-mode: horizontal-tb;
+  }
+
+  .cart:is(.live, .on, :focus-visible) :is(.shell, .year) {
+    transform: translateX(calc(var(--in) * -1));
+  }
+
+  .year {
+    position: absolute;
+    right: 38px;
+    z-index: 2;
+    height: auto;
+    padding: 0;
+    color: #ffffffb8;
+    font-size: 0.72rem;
+    letter-spacing: 0;
+    opacity: 1;
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.3, 1);
   }
 
   /* About */
@@ -1462,24 +1603,11 @@ html:not(.board) .brink {
     font-size: 1.7rem;
   }
 
-  .shot,
   .about-top,
   .focus-grid,
   .approach-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
-  }
-
-  .shot {
-    gap: 0;
-  }
-
-  .shot .screen {
-    border-radius: 12px 12px 0 0;
-  }
-
-  .chips {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
 
   .module {

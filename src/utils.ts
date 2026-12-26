@@ -10,6 +10,8 @@ export type Project = {
   demo?: string;
   image?: string;
   year: number;
+  /** Of the label on its cartridge, taken from its picture. */
+  color: string;
 };
 
 export type BackgroundItem = {

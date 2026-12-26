@@ -19,7 +19,8 @@
       "blog": "",
       "demo": "https://trepo.koodattu.dev",
       "image": "/images/trepo-analytics.png",
-      "year": 2026
+      "year": 2026,
+      "color": "#3c5a90"
     },
     {
       "slug": "niilo22-dev",
@@ -40,7 +41,8 @@
       "blog": "/blog/building-niilo22-dev/",
       "demo": "",
       "image": "/images/niilo22-dev.png",
-      "year": 2026
+      "year": 2026,
+      "color": "#874633"
     },
     {
       "title": "AI Workshop Playground",
@@ -60,7 +62,8 @@
       "blog": "",
       "demo": "https://playground.koodattu.dev",
       "image": "/images/ai-workshop-playground.webp",
-      "year": 2026
+      "year": 2026,
+      "color": "#006583"
     },
     {
       "title": "Vaarattu's Twitch AI Chat Bot",
@@ -80,7 +83,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/vaarattu-twitch-ai-chat-bot.jpg",
-      "year": 2026
+      "year": 2026,
+      "color": "#2d693d"
     },
     {
       "title": "WoW Guild Progress Tracker",
@@ -100,7 +104,8 @@
       "blog": "",
       "demo": "https://suomiwow.vaarattu.tv",
       "image": "/images/wow-guild-progress-tracker.webp",
-      "year": 2025
+      "year": 2025,
+      "color": "#3e5990"
     },
     {
       "title": "WCL VOD Review",
@@ -120,7 +125,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/wcl-vod-review.png",
-      "year": 2025
+      "year": 2025,
+      "color": "#415890"
     },
     {
       "title": "Generative Imagining",
@@ -140,7 +146,8 @@
       "blog": "/blog/a-year-of-applied-ai-at-gpt-lab-seinajoki/",
       "demo": "https://imagine.koodattu.dev",
       "image": "/images/generative-imagining.png",
-      "year": 2025
+      "year": 2025,
+      "color": "#654d87"
     },
     {
       "title": "Vaarattu.TV",
@@ -160,7 +167,8 @@
       "blog": "",
       "demo": "https://vaarattu.tv",
       "image": "/images/vaarattu-tv.png",
-      "year": 2025
+      "year": 2025,
+      "color": "#654d87"
     },
     {
       "title": "Unity 3D AI Assistant",
@@ -180,7 +188,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/unity-3d-ai-assistant.webp",
-      "year": 2025
+      "year": 2025,
+      "color": "#405990"
     },
     {
       "title": "GPT-Lab Score Keeper",
@@ -200,7 +209,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/gpt-lab-score-keeper.png",
-      "year": 2025
+      "year": 2025,
+      "color": "#88443c"
     },
     {
       "slug": "whats-ai-assistant",
@@ -221,7 +231,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/whats-ai-assistant.webp",
-      "year": 2025
+      "year": 2025,
+      "color": "#3a6834"
     },
     {
       "title": "Voice AI Assistant Framework",
@@ -241,7 +252,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/voice-ai-assistant-framework.webp",
-      "year": 2025
+      "year": 2025,
+      "color": "#595966"
     },
     {
       "title": "Aihio Digital Demo App",
@@ -261,7 +273,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/aihio-digital-demo.png",
-      "year": 2024
+      "year": 2024,
+      "color": "#395b90"
     },
     {
       "title": "Voice Guided Imaging",
@@ -281,7 +294,8 @@
       "blog": "",
       "demo": "https://imagen.koodattu.dev",
       "image": "/images/voice-guided-imaging.webp",
-      "year": 2024
+      "year": 2024,
+      "color": "#884342"
     },
     {
       "title": "SDX Restaurant Menus",
@@ -301,7 +315,8 @@
       "blog": "/blog/lunch-menu-apps-through-the-years/",
       "demo": "https://sdx.koodattu.dev",
       "image": "/images/sdx-restaurant-menus.png",
-      "year": 2024
+      "year": 2024,
+      "color": "#88443d"
     },
     {
       "title": "Fyr'alath Data Tracker",
@@ -321,7 +336,8 @@
       "blog": "",
       "demo": "https://fyralath.koodattu.dev",
       "image": "/images/fyr'alath-data-tracker.webp",
-      "year": 2024
+      "year": 2024,
+      "color": "#884343"
     },
     {
       "title": "Personal Website",
@@ -341,7 +357,8 @@
       "blog": "",
       "demo": "https://ala-ranta.la/",
       "image": "/images/personal-website.webp",
-      "year": 2024
+      "year": 2024,
+      "color": "#455790"
     },
     {
       "title": "Twitch Song Request Desktop",
@@ -361,7 +378,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/twitch-song-request-desktop.webp",
-      "year": 2023
+      "year": 2023,
+      "color": "#6e4980"
     },
     {
       "title": "Twitch Spotify Song Request",
@@ -381,7 +399,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/twitch-spotify-song-request.webp",
-      "year": 2023
+      "year": 2023,
+      "color": "#4e5f5e"
     },
     {
       "title": "Staff Restaurant Lunch Menu App",
@@ -401,7 +420,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/staff-restaurant-lunch-menu-app.webp",
-      "year": 2021
+      "year": 2021,
+      "color": "#285e8d"
     },
     {
       "title": "Räccis SeAMK Food Royale",
@@ -413,7 +433,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/räccis-seamk-food-royale.webp",
-      "year": 2018
+      "year": 2018,
+      "color": "#6e5803"
     },
     {
       "title": "Tsumppi Coffee Shop",
@@ -433,7 +454,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/tsumppi-coffee-shop.webp",
-      "year": 2017
+      "year": 2017,
+      "color": "#496527"
     },
     {
       "title": "SeAMK Lukkari",
@@ -453,7 +475,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/seamk-lukkari.webp",
-      "year": 2017
+      "year": 2017,
+      "color": "#495690"
     },
     {
       "title": "SeAMK WinhaWille",
@@ -465,7 +488,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/seamk-winhawille.webp",
-      "year": 2017
+      "year": 2017,
+      "color": "#495690"
     },
     {
       "title": "SeAMK Ruoka",
@@ -485,7 +509,8 @@
       "blog": "",
       "demo": "",
       "image": "/images/seamk-ruoka.webp",
-      "year": 2016
+      "year": 2016,
+      "color": "#485690"
     }
   ]
 }

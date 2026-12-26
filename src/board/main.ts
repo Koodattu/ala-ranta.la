@@ -2,7 +2,7 @@
 // of its own, and going there sends light along the traces between them.
 import { chosenLanguage, language, setLanguage } from "../language";
 import { Flight } from "./flight";
-import { bleed, ends, join, margin as rim, over, seam, tab, type Shore } from "./land";
+import { ends, gapFor, join, type Shore } from "./land";
 import { load } from "./pages";
 import { planOf } from "./plans";
 import { after, door, lengthOf, opposite, pass, routeBoard, routeFront, within, type Board, type Box, type Cell, type Gap, type Point, type Side, type Trace } from "./routes";
@@ -185,10 +185,10 @@ function ready(station: Station) {
       below: Math.max(boxOf(find(".hero-actions", element)).bottom, tip(station.words).bottom),
     });
     const { left, top, right, bottom } = core;
-    station.ground.style.setProperty("--at", `${(left + right) / 2 + bleed}px ${(top + bottom) / 2 + (bottom - top) * 0.07 + bleed}px`);
+    station.ground.style.setProperty("--at", `calc(var(--beyond) + ${(left + right) / 2}px) calc(var(--beyond) + ${(top + bottom) / 2 + (bottom - top) * 0.07}px)`);
     station.ground.style.setProperty("--size", `${portraits.offsetWidth * 1.08}px ${portraits.offsetWidth * 0.57}px`);
   } else {
-    const [monitor, dock, brink] = [".chips", "[data-dock]", ".brink"].map((part) => element.querySelector(part));
+    const [monitor, dock, brink] = [".rack", "[data-dock]", ".brink"].map((part) => element.querySelector(part));
     const back = links.findIndex((link) => link.closest(".menu") && link instanceof HTMLAnchorElement && link.pathname === station.parent);
     const isHidden = (link: HTMLElement) => !link.getClientRects().length || (!wide.matches && link.matches(".focus-card"));
     // Where the display is before it stays behind.
@@ -201,7 +201,7 @@ function ready(station: Station) {
         const box = station.words[i + 1];
         const mark = link.querySelector(".mark");
         const opens = link instanceof HTMLAnchorElement && link.origin === location.origin && link.pathname.startsWith(station.path) && !station.parent;
-        return { box, mark: mark ? boxOf(mark) : undefined, opens, kind: isHidden(link) ? "hidden" : link.closest(".menu") ? "word" : "way" in link.dataset ? "way" : link.matches(".button") ? "button" : mark || link.matches(".chip, .proof a") ? "part" : "text" };
+        return { box, mark: mark ? boxOf(mark) : undefined, opens, kind: isHidden(link) ? "hidden" : link.closest(".menu") ? "word" : "way" in link.dataset ? "way" : link.matches(".button") ? "button" : mark || link.matches(".cart, .proof a") ? "part" : "text" };
       }),
       // The header lies on top of every board.
       solids: all("*", header).filter((part) => part.parentElement === header && part.offsetHeight).map((part): Box => spanOf(part)).concat(all("[data-solid]", element).filter((part) => part.offsetHeight).map((part) => {
@@ -387,7 +387,6 @@ type Trip = {
   way: Mesh;
   /** What is seen of each board. The joint is all around that. */
   views: [Box, Box];
-  sheets: [Box, Box];
   /** The board that is left. When it is left from the menu, that is next to it, this far away. */
   source: Station;
   beside?: Point;
@@ -486,19 +485,18 @@ function draw(now: number) {
   const place = open && !trip ? atMenu : zero;
   /** Light goes through the parts, and not over them. */
   const tops: (() => void)[] = [];
-  /** The `view` is what is seen of a board, and the `sheet` all of it that a trip shows. */
-  const base = (station: Station, offset: Point, { mesh = station.mesh!, evenly = true, strength = 1, view, sheet }: { mesh?: Mesh; evenly?: boolean; strength?: number; view?: Box; sheet?: Box } = {}) => {
+  /** The `view` is what is seen of a board. */
+  const base = (station: Station, offset: Point, { mesh = station.mesh!, evenly = true, strength = 1, view }: { mesh?: Mesh; evenly?: boolean; strength?: number; view?: Box } = {}) => {
     const dark = station.element.classList.contains("unseen");
     const spreading = wave && !wave.intro && station === current;
-    const rest = (mesh: Mesh, look?: Look, share = 1) => scene!.rest(mesh, offset, strength * share, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6, evenly, look);
+    const rest = (mesh: Mesh, look?: Look, share = 1, by = zero) => scene!.rest(mesh, { x: offset.x + by.x, y: offset.y + by.y }, strength * share, lamp && { x: lamp.x - offset.x, y: lamp.y - offset.y }, dark ? 0.5 : 1, spreading ? wave!.wave : dark ? asleep : undefined, spreading ? (now - wave!.start) / wave!.pace : -1e6, evenly, look);
     const own = mesh === station.mesh;
     const wide = weightOf(station) / weight;
     // Seen through the board, so a bit less sharp.
-    scene!.frame(sheet);
-    if (own && station.behind) rest(station.behind.mesh, { wide: wide * 1.1, sharp: 0.7 });
     scene!.frame(view);
-    // Thin enough that lines side by side keep the board between them.
-    rest(mesh, { wide: wide * 1.55, moat: station.tone.ground }, 0.3);
+    if (own && station.behind) rest(station.behind.mesh, { wide: wide * 1.1, sharp: 0.7 });
+    // They lie on the board, so there is a bit of shadow below them. Thin enough that lines side by side keep the board between them.
+    rest(mesh, { wide: wide * 1.3, sharp: 0.6, moat: [0, 0, 0] }, 0.5, { x: 0.5, y: 1.4 });
     rest(mesh, { wide });
     const settle = () => own && station.parts && scene!.fill(station.parts, offset, strength * (dark ? 0.6 : 1));
     if (trip || wave) settle();
@@ -508,10 +506,10 @@ function draw(now: number) {
     base(current, zero, { strength: 1 - (slid / reach()) * 0.6 });
     if (open) base(menu, atMenu);
   } else {
-    const { from, to, distance, views, sheets, joint, edges, beside } = trip;
-    if (beside) base(trip.source, beside, { strength: 0.4, view: { left: beside.x, right: beside.x + width, top: 0, bottom: height }, sheet: { ...sheets[0], right: beside.x + width } });
-    base(from, zero, { view: views[0], sheet: sheets[0] });
-    base(to, distance, { view: views[1], sheet: sheets[1] });
+    const { from, to, distance, views, joint, edges, beside } = trip;
+    if (beside) base(trip.source, beside, { strength: 0.4, view: { left: beside.x, right: beside.x + width, top: 0, bottom: height } });
+    base(from, zero, { view: views[0] });
+    base(to, distance, { view: views[1] });
     // On the edge of a board that hasn't been on yet it is as dim as on that.
     base(to, distance, { mesh: joint, evenly: false });
     scene.rest(edges, distance, 1, undefined, 1, undefined, 0, true, { wide: 0.4 });
@@ -728,7 +726,7 @@ function follow() {
   passing = 0;
   // Coming back, it still shows what was opened.
   if (current.display === undefined || wide.matches || trip || slid || Math.abs(stage.scrollTop - current.scroll) < 4) return;
-  const parts = current.links.filter((link) => link.matches(".chip"));
+  const parts = current.links.filter((link) => link.matches(".cart"));
   const at = Math.round((stage.scrollTop / (current.height - height)) * (parts.length - 1));
   const part = parts[clampTo(at, 0, parts.length - 1)];
   const leave = () => {
@@ -820,10 +818,10 @@ function wayOut(station: Station, link: number, side: Side, scroll: number) {
 /** How far the display on a board is from its place, when it stays on the screen while the rest is scrolled. */
 const stuckAt = ({ display }: Station, scroll: number) => (display === undefined || wide.matches ? 0 : Math.max(0, scroll - display + stickAt()));
 const stickAt = () => header.offsetHeight + 10;
-/** What is on a long board fades out before the notches in the edge that it has on a trip. */
+/** What is on a long board fades out before the lines that go on from it on a trip. */
 function fade({ element, height: whole }: Station, scroll: number) {
   if (whole <= height) return;
-  const edge = rim - tab - 8;
+  const edge = 20;
   element.style.maskImage = `linear-gradient(#0000 ${scroll - edge}px, #000 ${scroll}px ${scroll + height}px, #0000 ${scroll + height + edge}px)`;
 }
 /** The display is where scrolling has it, while the camera moves the board instead of that. */
@@ -873,20 +871,26 @@ function fly(to: Station, animate: boolean) {
     const link = exit.trace === a.titles[side] ? -1 : chosen;
     const out = exit.seen(after(exit.trace));
     const inward = entrance.seen(entrance.trace.points);
-    // Straight over the edge between them, without a bend in the line of the light.
+    // The boards lie next to each other and a bit aside, wherever they are on the map. The camera goes straight from
+    // the one to the other, and the light bends in between.
     const pitch = pitchOn();
+    const back = side === "left" || side === "top";
+    const level = side === "left" || side === "right";
     const [last, first] = [tip(out), tip(inward)];
-    const apart = rim * 2 + seam;
-    const [across, along] = { left: [-apart, 0], top: [0, -apart], right: [apart, 0], bottom: [0, apart] }[side];
-    const distance = { x: last.x + across - first.x, y: last.y + along - first.y };
+    const between = { x: first.x - last.x, y: first.y - down - (last.y - from.scroll) };
+    const aside = level ? clampTo(between.y, -width * 0.2, width * 0.2) - between.y : clampTo((to.spot.x - from.spot.x) * 0.7, -1, 1) * (0.12 + clampTo((width - 800) / 600, 0, 1) * 0.18) * width;
+    const far = (level ? width : height) + gapFor(level ? width : height, aside + (level ? between.y : between.x), pitch);
+    // On whole pixels, so that nothing moves when the camera gets there.
+    const [across, along] = (level ? [back ? -far : far, aside] : [aside, back ? -far : far]).map((value) => Math.round(value * devicePixelRatio) / devicePixelRatio);
+    const distance = { x: across, y: along + from.scroll - down };
     const shift = ({ x, y }: Point) => ({ x: x + distance.x, y: y + distance.y });
     const inside = inward.slice().reverse().map(shift);
     const seenOf = ({ left, top, right, bottom }: Box, move: Point): Box => ({ left: left + move.x, top: top + move.y, right: right + move.x, bottom: bottom + move.y });
     const views: [Box, Box] = [exit.view, seenOf(entrance.view, distance)];
     // The menu and the board next to it are one.
     const shores: Shore[] = [
-      { ends: ends(showing(from), views[0], zero), view: beside ? { ...views[0], left: beside.x } : views[0], stray: (trace) => isStray(from, trace) || Boolean(beside && isStray(source, trace)) },
-      { ends: ends(showing(to), views[1], distance), view: views[1], stray: (trace) => isStray(to, trace) },
+      { ends: ends(showing(from), views[0], zero), view: beside ? { ...views[0], left: beside.x } : views[0], light: last, right: from.brink },
+      { ends: ends(showing(to), views[1], distance), view: views[1], light: inside[0], right: to.brink && to.brink + distance.x },
     ];
     if (beside) {
       const { top, bottom } = ends(showing(source), { ...views[0], left: beside.x, right: width - reach() }, beside);
@@ -894,11 +898,13 @@ function fly(to: Station, animate: boolean) {
       shores[0].ends.top.unshift(...top);
       shores[0].ends.bottom.unshift(...bottom);
     }
-    for (const [i, { brink }] of [from, to].entries()) if (brink !== undefined) shores[i].view = { ...views[i], right: views[i].left + brink - rim };
-    const back = side === "left" || side === "top";
-    const joint = join(shores[back ? 1 : 0], shores[back ? 0 : 1], side === "left" || side === "right" ? "right" : "bottom", last, pitch);
-    if (back) joint.outlines.reverse();
-    const path = [...out, ...inside].filter((p, i, points) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.01);
+    if (back) shores.reverse();
+    const joint = join(shores[0], shores[1], level ? "right" : "bottom", pitch);
+    if (back) {
+      joint.way.reverse();
+      joint.sheets.reverse();
+    }
+    const path = [...out, ...joint.way.slice(1, -1), ...inside].filter((p, i, points) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.01);
     const flight = new Flight(path, { x: 0, y: from.scroll }, { x: distance.x, y: distance.y + down }, width, height, entry >= 0);
     // The light goes into the name of a board and stays there: the ring on the other side of it is dark.
     const { trace } = entrance;
@@ -909,22 +915,25 @@ function fly(to: Station, animate: boolean) {
     const unshift = ({ x, y }: Point) => ({ x: x - distance.x, y: y - distance.y });
     // Each trace has the color of the board that it is on.
     const share = (point: Point) => {
-      const [x, y] = [point.x + distance.x - last.x, point.y + distance.y - last.y];
-      return over(x * Math.sign(across) + y * Math.sign(along));
+      const over = joint.over(shift(point));
+      return back ? 1 - over : over;
     };
+    const edgeOf = ({ left, top, right, bottom }: Box, { x, y }: Point) => ({ x: clampTo(x, left, right), y: clampTo(y, top, bottom) });
     const mixed = (point: Point) => {
-      const [near, far] = [a.shade(shift(point)), b.shade(point)];
+      const [near, far] = [a.shade(edgeOf(views[0], shift(point))), b.shade(edgeOf(entrance.view, point))];
       return near.map((value, i) => value + (far[i] - value) * share(point)) as [number, number, number, number];
     };
+    // Where the light goes over the seam.
+    const seam = lengthOf(out) + (back ? lengthOf(joint.way) - joint.before : joint.before);
     trip = {
-      flight, from, to, source, beside, distance, scroll: [from.scroll, down], tones, link, views, sheets: shores.map(({ view: { left, top, right, bottom } }) => ({ left: left - rim, top: top - rim, right: right + rim, bottom: bottom + rim })) as [Box, Box],
+      flight, from, to, source, beside, distance, scroll: [from.scroll, down], tones, link, views,
       joint: scene.mesh(joint.traces.map((trace) => ({ ...trace, points: trace.points.map(unshift), bundle: 0, delay: 0 })), mixed, share, pitch),
-      edges: scene.mesh(joint.outlines.map((points) => ({ points: [...points, points[0]].map(unshift), via: false, bundle: 0, delay: 0 })), (point) => [...blend(from.tone.wire, to.tone.wire, share(point)), 0.55], () => 1, pitch),
+      edges: scene.mesh(joint.sheets.map((points) => ({ points: [...points, points[0]].map(unshift), via: false, bundle: 0, delay: 0 })), (point) => [...blend(from.tone.wire, to.tone.wire, share(point)), 0.55], () => 1, pitch),
       // Only the light in it is drawn, by when it gets where.
       way: scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap, pads: gap && [0, 0], open }], () => [0, 0, 0, 0], () => 1, pitch, (length) => flight.when(length)),
       word: gap && { element: named, gap, left: to.words[entry + 1].left + distance.x },
       landed: flight.when(flight.length - lengthOf(inside) + (gap ? 40 : 0)),
-      turns: [flight.when(lengthOf(out) + rim - 20), flight.when(lengthOf(out) + rim + seam + 40)],
+      turns: [flight.when(seam - 20), flight.when(seam + 40)],
       at: 0, rate: 1, back: false, arrived: false, done,
     };
     if (link >= 0) {
@@ -948,8 +957,8 @@ function fly(to: Station, animate: boolean) {
     hold(source, source.scroll);
     hold(to, down);
     // A ground is as large as the screen, wherever on its board that is.
-    cutOut(source, joint.outlines[0], beside ?? zero, source.scroll);
-    cutOut(to, joint.outlines[1], distance, down);
+    cutOut(source, joint.sheets[0], beside ?? zero, source.scroll);
+    cutOut(to, joint.sheets[1], distance, down);
     stage.scrollTop = 0;
     under.style.height = `${height}px`;
     if (from === home) flare();
@@ -1030,7 +1039,7 @@ function settleAt(from?: Station) {
   (item ?? current.element).focus({ preventScroll: true });
 }
 
-const pieces = ":is(.pane > :not(.chips, .modules, .ways, .brink), .chips > li, .modules > li, .ways > li)";
+const pieces = ":is(.pane > :not(.rack, .modules, .ways, .brink), .rack > li, .modules > li, .ways > li)";
 let revealing: { element: HTMLElement; animations: Animation[] } | undefined;
 
 function revealed() {
@@ -1168,7 +1177,7 @@ for (const type of ["pointerover", "focusin", "touchstart"]) {
     if (!link || !inside(link) || stations.get(link.pathname)?.cell) return;
     const touched = type === "touchstart" || (event as PointerEvent).pointerType === "touch";
     const [element] = await Promise.all([load(link.pathname).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 60))]);
-    if (element && link === headed && !touched && !trip && !revealing) ready(settled(element, link.pathname));
+    if (element && link === headed && !touched && !trip && !revealing) rehearse(settled(element, link.pathname));
   }, { passive: true });
 }
 
@@ -1325,7 +1334,7 @@ function connectAll(station: Station) {
 let display = 0;
 /** What a part is about comes on the display, when the light from it gets there. */
 function show({ element }: Station, part: HTMLElement, after: number) {
-  if (!part.matches(".chip")) return;
+  if (!part.matches(".cart")) return;
   const path = part.getAttribute("href");
   clearTimeout(display);
   const turn = display = window.setTimeout(async () => {
@@ -1333,7 +1342,7 @@ function show({ element }: Station, part: HTMLElement, after: number) {
     image.loading = "eager";
     // The one before stays until this can be shown.
     await image.decode().catch(() => {});
-    if (turn === display) for (const shot of all(".shot", element)) shot.classList.toggle("live", shot.getAttribute("href") === path);
+    if (turn === display) for (const link of all(".shot, .cart", element)) link.classList.toggle("live", link.getAttribute("href") === path);
   }, after);
 }
 
@@ -1400,15 +1409,19 @@ function warmUp() {
     if (trip || revealing) return warmUp();
     const next = places().find((station) => !station.cell);
     if (!next) return;
-    const { classList } = next.element;
-    classList.add("warm");
-    ready(next);
-    classList.add("rehearsing");
-    setTimeout(() => {
-      classList.remove("rehearsing");
-      warmUp();
-    }, 90);
+    rehearse(next).then(warmUp);
   }, 90);
+}
+/** Draws a board out of sight, so that a trip there can start at once. */
+function rehearse(station: Station) {
+  const { classList } = station.element;
+  classList.add("warm");
+  ready(station);
+  classList.add("rehearsing");
+  return new Promise<void>((done) => setTimeout(() => {
+    classList.remove("rehearsing");
+    done();
+  }, 90));
 }
 
 function endEntrance() {

@@ -581,25 +581,17 @@ export function routeBoard(board: Board): Cell {
   });
 
   if (monitor && dock) {
-    // The name feeds the display. Each column of parts goes in at the bottom of it, and out on the right.
+    // The name feeds the display. Every part has its own line straight up to the bottom of it, and out on the right.
     const feed = facing(monitor);
     add(fan([{ ...feed, y: clamp(y, monitor.top + 30, monitor.bottom - 30) }])[0]);
     const out = center(monitor).y;
     const exit = [{ x: monitor.right + 8, y: out }, { x: far, y: out }];
     grid.occupy(exit, net + 2);
-    const parts = near.filter((i) => links[i].kind === "part");
-    const columns = [...new Set(parts.map((i) => Math.round(links[i].box.left)))].sort((a, b) => a - b);
-    const spread = (dock.right - dock.left) / columns.length;
-    for (const [n, left] of columns.entries()) {
-      const column = parts.filter((i) => Math.round(links[i].box.left) === left);
-      const [x, into] = [left - 20, dock.left + (n + 0.5) * spread];
-      const between = (dock.bottom + Math.min(...column.map((i) => links[i].box.top))) / 2;
-      for (const i of column) {
-        const { y } = center(links[i].box);
-        const points = wire([{ x: links[i].box.left, y }, { x, y }, { x, y: between }, { x: into, y: between }, { x: into, y: out }, exit[1]], 10);
-        grid.occupy(points, net + 10 + n);
-        lanes[i] = add(points);
-      }
+    for (const [n, i] of near.filter((i) => links[i].kind === "part").entries()) {
+      const { x } = center(links[i].box);
+      const points = [{ x, y: links[i].box.top }, { x, y: out }, exit[1]];
+      grid.occupy(points, net + 10 + n);
+      lanes[i] = add(points);
     }
   }
   const exits: Cell["exits"] = [];

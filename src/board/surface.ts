@@ -28,7 +28,8 @@ function between(a: Point, b: Point, c: Point, d: Point) {
   if (turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0) return 0;
   return Math.min(toLine(a, c, d), toLine(b, c, d), toLine(c, a, b), toLine(d, a, b));
 }
-const keepsOff = (points: Point[], others: Point[][], least: number) =>
+/** Whether a line stays that far from all the others. */
+export const keepsOff = (points: Point[], others: Point[][], least: number) =>
   others.every((other) => points.every((b, i) => !i || other.every((d, n) => !n || between(points[i - 1], b, other[n - 1], d) >= least)));
 
 /** How far a line gets from a point before it comes that close to one of the stretches. */

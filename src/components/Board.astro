@@ -10,7 +10,7 @@ import { homeCopy as copy, localizedEducation, localizedExperience } from "../da
 import { places, placeAt } from "../data/places";
 import { education, experience, profile } from "../data/profile";
 import projectsData from "../data/projects.json";
-import { formatDateForLocale, getBackgroundDetailHref, getBackgroundSlug, getProjectSlug, projectShotPath, sortNewestProjects, type Project } from "../utils";
+import { formatDateForLocale, getBackgroundDetailHref, getBackgroundSlug, getProjectSlug, projectShotPath, shotWidths, sortNewestProjects, type Project } from "../utils";
 
 interface Props {
   at: string;
@@ -20,7 +20,13 @@ const { at } = Astro.props;
 
 const projects = projectsData.projects as Project[];
 const first = "Niilo22.dev";
-const parts = sortNewestProjects(projects).map((project) => ({ project, href: `/projects/${getProjectSlug(project)}/`, live: project.title === first }));
+const carts = sortNewestProjects(projects).map((project, i, all) => ({
+  project,
+  href: `/projects/${getProjectSlug(project)}/`,
+  live: project.title === first,
+  // The year is printed below the first one from it.
+  dated: project.year !== all[i - 1]?.year,
+}));
 
 const histories = [
   { path: "/work/", kind: "work" as const, items: localizedExperience },
@@ -100,13 +106,12 @@ const HomeTitle = at === "/" ? "h1" : "h2";
   </section>
 
   <Station {...station("/projects/")}>
-    <!-- Every project is a chip that is wired to the display. -->
+    <!-- Every project is a cartridge in a slot of its own, wired to the display. The one that is on it is pushed all the way in. -->
     <div class="monitor" aria-hidden="true" data-solid>
-      {parts.map(({ project, href, live }) => (
+      {carts.map(({ project, href, live }) => (
         <a class:list={["shot", { live }]} href={href} tabindex="-1">
-          <span class="screen"><img src={projectShotPath(project, 640)} alt="" loading="lazy" /></span>
+          <span class="screen"><img src={projectShotPath(project, 640)} srcset={shotWidths.map((width) => `${projectShotPath(project, width)} ${width}w`).join()} sizes="(min-width: 900px) 58vw, 84vw" alt="" loading="lazy" /></span>
           <span class="readout">
-            <span class="meta">{project.year}</span>
             <b>{project.title}</b>
             <T text={{ en: project.description, fi: project.descriptionFi ?? project.description }} />
           </span>
@@ -114,9 +119,14 @@ const HomeTitle = at === "/" ? "h1" : "h2";
       ))}
       <span class="connector" data-dock data-solid></span>
     </div>
-    <ul class="chips">
-      {parts.map(({ project, href }) => (
-        <li><a class="chip" data-item data-solid href={href}><b>{project.title}</b><span>{project.year}</span></a></li>
+    <ul class="rack">
+      {carts.map(({ project, href, live, dated }) => (
+        <li>
+          <a class:list={["cart", { live }]} data-item data-solid href={href} style={`--label: ${project.color}`}>
+            <span class="shell"><b><span>{project.title}</span></b></span>
+            <span class:list={["year", { dated }]}>{project.year}</span>
+          </a>
+        </li>
       ))}
     </ul>
   </Station>
