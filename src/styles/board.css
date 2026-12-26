@@ -847,6 +847,8 @@ html:not(.board) :is(.under, .ground) {
   width: 66%;
   aspect-ratio: 1.15;
   background: var(--logo) center / contain no-repeat;
+  /* Not to be seen, but the graphics for it are ready by the time that it lights up. */
+  filter: brightness(1.001) drop-shadow(0 0 9px transparent);
 }
 
 :is(.module, .maker):is(.on, :focus-visible) .mark i {

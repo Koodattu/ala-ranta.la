@@ -24,7 +24,10 @@ export class Grid {
   private readonly cost: Float32Array;
   private readonly from: Int32Array;
   private readonly seen: Uint32Array;
+  private readonly heap = new Heap();
   private run = 0;
+  /** Which free cells are connected, until something is put on them. */
+  private areas?: Int32Array;
 
   constructor(private readonly area: Box, readonly size: number) {
     this.columns = Math.ceil((area.right - area.left) / size);
@@ -48,6 +51,7 @@ export class Grid {
 
   /** Nothing goes through here. */
   block({ left, top, right, bottom }: Box, margin = 0) {
+    this.areas = undefined;
     for (let row = Math.max(0, this.row(top - margin)); row <= Math.min(this.rows - 1, this.row(bottom + margin)); row++) {
       for (let column = Math.max(0, this.column(left - margin)); column <= Math.min(this.columns - 1, this.column(right + margin)); column++) {
         this.owner[row * this.columns + column] = solid;
@@ -59,6 +63,7 @@ export class Grid {
 
   /** Marks where a line is and some cells around it, so that others keep off it. */
   occupy(points: Point[], net: number, around = 0) {
+    this.areas = undefined;
     points.forEach((b, i) => {
       if (!i) return;
       const a = points[i - 1];
@@ -76,6 +81,46 @@ export class Grid {
     });
   }
 
+  private areasOf() {
+    const { columns, owner } = this;
+    // Each free cell points at one before it that it is connected to, and the first of an area at itself.
+    const areas = new Int32Array(owner.length).fill(-1);
+    const rootOf = (cell: number) => {
+      while (areas[cell] !== cell) cell = areas[cell] = areas[areas[cell]];
+      return cell;
+    };
+    for (let cell = 0, column = 0; cell < owner.length; cell++, column = column + 1 === columns ? 0 : column + 1) {
+      if (owner[cell]) continue;
+      areas[cell] = cell;
+      const join = (other: number) => {
+        if (other < 0 || areas[other] < 0) return;
+        const a = rootOf(cell);
+        const b = rootOf(other);
+        if (a !== b) areas[Math.max(a, b)] = Math.min(a, b);
+      };
+      const above = cell - columns;
+      if (column) join(cell - 1);
+      join(above);
+      // Next to a free one above, the diagonals are connected already.
+      if (above >= 0 && areas[above] >= 0) continue;
+      if (column) join(above - 1);
+      if (column + 1 < columns) join(above + 1);
+    }
+    for (let cell = 0; cell < areas.length; cell++) if (areas[cell] >= 0) areas[cell] = areas[areas[cell]];
+    return areas;
+  }
+  /** Whether there can be a way over free cells. To find out by looking for one takes long, when there is none. */
+  private connects(a: number, b: number) {
+    const { columns } = this;
+    const areas = (this.areas ??= this.areasOf());
+    const [dx, dy] = [Math.abs((a % columns) - (b % columns)), Math.abs(((a / columns) | 0) - ((b / columns) | 0))];
+    if (Math.max(dx, dy) < 2) return true;
+    // The ends themselves may be taken.
+    const around = (cell: number) => [-1, 0, 1].flatMap((row) => [-1, 0, 1].map((column) => areas[cell + row * columns + column])).filter((area) => area >= 0);
+    const there = around(b);
+    return around(a).some((area) => there.includes(area));
+  }
+
   /**
    * From one port to another, or to any of several. Traces of the same net may join. Crossing
    * another one is a last resort, or not allowed at all when `strict`. Without a way that is at most
@@ -90,57 +135,29 @@ export class Grid {
     };
     const first = this.cell(ahead(start, stub));
     const goals = ends.map((end) => ({ end, cell: this.cell("way" in end ? ahead(end, -stub) : end) })).filter(({ cell }) => cell >= 0);
-    if (first < 0 || !goals.length) return;
-    const targets = goals.map(({ cell }) => [cell % columns, Math.floor(cell / columns)]);
-    const near = (cell: number) => {
-      const [x, y] = [cell % columns, Math.floor(cell / columns)];
-      let least = Infinity;
-      for (const [column, row] of targets) {
-        const [a, b] = [Math.abs(column - x), Math.abs(row - y)];
-        least = Math.min(least, Math.max(a, b) + 0.414 * Math.min(a, b));
+    if (first < 0 || !goals.length || (strict && !goals.some(({ cell }) => this.connects(first, cell)))) return;
+    // It is cheaper along what is there of the same net.
+    const least = strict ? 1 : 0.72;
+    const near = (x: number, y: number) => {
+      let best = Infinity;
+      for (const { cell } of goals) {
+        const [a, b] = [Math.abs((cell % columns) - x), Math.abs(((cell / columns) | 0) - y)];
+        best = Math.min(best, Math.max(a, b) + 0.414 * Math.min(a, b));
       }
-      // It is cheaper along what is there of the same net.
-      return strict ? least : least * 0.72;
+      return best * least;
     };
-    const most = near(first) * detour + 8 * turn;
+    const startsAt = near(first % columns, (first / columns) | 0);
+    const most = startsAt * detour + 8 * turn;
 
-    // A heap of [estimate, state].
-    const heap: [number, number][] = [];
-    const push = (item: [number, number]) => {
-      let i = heap.push(item) - 1;
-      while (i) {
-        const up = (i - 1) >> 1;
-        if (heap[up][0] <= item[0]) break;
-        heap[i] = heap[up];
-        i = up;
-      }
-      heap[i] = item;
-    };
-    const pop = () => {
-      const top = heap[0];
-      const item = heap.pop()!;
-      if (heap.length) {
-        let i = 0;
-        for (;;) {
-          let next = 2 * i + 1;
-          if (next >= heap.length) break;
-          if (next + 1 < heap.length && heap[next + 1][0] < heap[next][0]) next++;
-          if (heap[next][0] >= item[0]) break;
-          heap[i] = heap[next];
-          i = next;
-        }
-        heap[i] = item;
-      }
-      return top;
-    };
-
+    const { heap } = this;
+    heap.clear();
     const begin = first * 8 + start.way;
     seen[begin] = run;
     cost[begin] = 0;
     from[begin] = -1;
-    push([near(first), begin]);
-    while (heap.length) {
-      const [, state] = pop();
+    heap.push(startsAt, begin);
+    while (heap.size) {
+      const state = heap.pop();
       const cell = state >> 3;
       const way = state & 7;
       const goal = goals.find((goal) => goal.cell === cell && (!("way" in goal.end) || goal.end.way === way));
@@ -151,11 +168,15 @@ export class Grid {
         this.occupy(points, net);
         return points;
       }
-      const [x, y] = [cell % columns, Math.floor(cell / columns)];
-      for (const by of [0, 1, -1]) {
-        const next = (way + by + 8) & 7;
-        const [dx, dy] = steps[next];
-        const [column, row] = [x + dx, y + dy];
+      const x = cell % columns;
+      const y = (cell / columns) | 0;
+      // Straight ahead, or a bend to either side.
+      for (let by = 0; by < 3; by++) {
+        const next = (way + (by === 2 ? 7 : by)) & 7;
+        const dx = steps[next][0];
+        const dy = steps[next][1];
+        const column = x + dx;
+        const row = y + dy;
         if (column < 0 || row < 0 || column >= columns || row >= rows) continue;
         const to = row * columns + column;
         const there = owner[to];
@@ -164,16 +185,67 @@ export class Grid {
         const beside = dx && dy ? owner[y * columns + column] : 0;
         const crossing = (there > 0 && there !== net) || (beside > 0 && beside !== net && owner[row * columns + x] === beside);
         if (crossing && strict) continue;
-        const step = (dx && dy ? 1.414 : 1) * (there === net ? 0.72 : 1) + (by ? turn : 0) + (crossing ? 30 : 0);
-        const total = cost[state] + step;
+        const total = cost[state] + (dx && dy ? 1.414 : 1) * (there === net ? 0.72 : 1) + (by ? turn : 0) + (crossing ? 30 : 0);
         const reached = to * 8 + next;
-        if ((seen[reached] === run && cost[reached] <= total) || total + near(to) > most) continue;
+        if (seen[reached] === run && cost[reached] <= total) continue;
+        const estimate = total + near(column, row);
+        if (estimate > most) continue;
         seen[reached] = run;
         cost[reached] = total;
         from[reached] = state;
-        push([total + near(to), reached]);
+        heap.push(estimate, reached);
       }
     }
+  }
+}
+
+/** Gives back the state with the lowest estimate first. */
+class Heap {
+  size = 0;
+  private estimates = new Float64Array(1024);
+  private states = new Int32Array(1024);
+
+  clear() {
+    this.size = 0;
+  }
+
+  push(estimate: number, state: number) {
+    if (this.size === this.states.length) {
+      const [estimates, states] = [this.estimates, this.states];
+      (this.estimates = new Float64Array(this.size * 2)).set(estimates);
+      (this.states = new Int32Array(this.size * 2)).set(states);
+    }
+    const { estimates, states } = this;
+    let i = this.size++;
+    while (i) {
+      const up = (i - 1) >> 1;
+      if (estimates[up] <= estimate) break;
+      estimates[i] = estimates[up];
+      states[i] = states[up];
+      i = up;
+    }
+    estimates[i] = estimate;
+    states[i] = state;
+  }
+
+  pop() {
+    const { estimates, states } = this;
+    const top = states[0];
+    const size = --this.size;
+    const estimate = estimates[size];
+    let i = 0;
+    for (;;) {
+      let next = 2 * i + 1;
+      if (next >= size) break;
+      if (next + 1 < size && estimates[next + 1] < estimates[next]) next++;
+      if (estimates[next] >= estimate) break;
+      estimates[i] = estimates[next];
+      states[i] = states[next];
+      i = next;
+    }
+    estimates[i] = estimate;
+    states[i] = states[size];
+    return top;
   }
 }
 

@@ -575,11 +575,11 @@ export function routeBoard(board: Board): Cell {
   /** Only next to a longer heading they first go past that, all those on the same side together. */
   const fan = (levels: number[]) => levels.map((level): Point[] => {
     if (Math.abs(level - y) < 1) return plain([start]);
-    const past = levels.flatMap((other) => (other - y) * (level - y) <= 0 ? [] : links.slice(0, words.length).map(({ box }) => {
+    const starts = levels.flatMap((other) => (other - y) * (level - y) <= 0 ? [] : links.slice(0, words.length).map(({ box }) => {
       const share = ((level < y ? box.bottom + 8 : box.top - 8) - y) / (other - y);
       return share > 0 && share < 1 ? Math.min(knee, (box.right + 14 - knee * share) / (1 - share)) : right;
     }));
-    const from = Math.max(right, ...past);
+    const from = Math.max(right, ...starts);
     return [...plain([start]), ...(from > right ? [{ x: from, y }] : []), { x: knee, y: level }];
   });
   /** The same for one that has to go around something: straight to its first level run, unless it is already past the edge of it by then. */
