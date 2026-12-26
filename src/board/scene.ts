@@ -74,16 +74,17 @@ uniform vec2 shift, screen;
 uniform float reach, weight;
 out vec2 place;
 out vec4 color;
-out float along, side, calm;
+out float along, side, calm, far;
 flat out float delay;
 void main() {
-  // Rings are too tight for a wide glow.
+  // Rings are too tight for a wide glow. In between is what goes behind another line.
   bool ring = more.w > 9.0;
+  far = float(more.w > 4.5 && !ring);
   side = more.y * (ring ? min(reach, weight * 0.5 + 1.0) : reach);
   place = at + normal * side;
   along = more.x;
   calm = more.z;
-  delay = ring ? more.w - 10.0 : more.w;
+  delay = mod(more.w, 5.0);
   color = shade;
   gl_Position = vec4((place + shift) / screen * vec2(1, -1), 0, 1);
 }`;
@@ -91,11 +92,11 @@ void main() {
 const lineFragment = `${head}
 in vec2 place;
 in vec4 color;
-in float along, side, calm;
+in float along, side, calm, far;
 flat in float delay;
 uniform sampler2D cooling;
 uniform vec4 tint; // rows of the tones, and from where to where along a trace one becomes the other
-uniform int kind; // 0 at rest, 1 a wave, 2 a pulse, 3 the board around it
+uniform int kind; // 0 at rest, 1 a wave, 2 a pulse, 3 the shadow below it, 4 where there is none
 uniform float weight, sharp, strength, quiet, under;
 uniform vec2 origin;
 uniform vec3 wave; // elapsed, whole, spread
@@ -115,8 +116,9 @@ void main() {
   float open = strength;
   float away = abs(side);
   float core = clamp((weight * 0.5 - away) * sharp + 0.5, 0.0, 1.0);
-  if (kind == 3) {
-    result = vec4(moat, 1.0) * core * open * min(1.0, color.a * 5.0);
+  if (kind >= 3) {
+    // What is on the other side has no shadow on this one, and there is none on it.
+    result = vec4(moat, 1.0) * core * open * min(1.0, color.a * 5.0) * (kind == 3 ? 1.0 - far : 1.0 + far);
     return;
   }
   if (kind == 0) {
@@ -328,7 +330,10 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       // Lines meet a ring at its outer edge: on top of each other they would shine twice as bright.
       const rim = radius + (pitch * lineWeight) / 2 - 0.4;
       const ring = ({ x, y }: Point) => Array.from({ length: 25 }, (_, i) => ({ x: x + radius * Math.cos((i / 12) * Math.PI), y: y + radius * Math.sin((i / 12) * Math.PI) }));
-      const line = (points: Point[], { delay, gap, loose }: Trace, start: number, flat?: number, holes: Point[] = []) => {
+      // This much of a line is on the other side of the board where it passes behind another one.
+      const passage = pitch * 1.35;
+      const half = (pitch * lineWeight) / 2;
+      const line = (points: Point[], { delay, gap, loose, under }: Trace, start: number, flat?: number, holes: Point[] = []) => {
         // Short pieces, so that colors can change along the way.
         const longest = gap || times ? 14 : 40;
         const path = points.flatMap((p, i) => {
@@ -355,11 +360,12 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
           const [r, g, b, a] = shade(p);
           const hidden = within(p, gap);
           const inRing = holes.some((pad) => Math.hypot(p.x - pad.x, p.y - pad.y) < rim);
-          const alpha = hidden || inRing ? 0 : loose ? a * 0.55 : a;
-          const still = calm(p);
+          const [covered, behind, near] = [half, passage, passage + 3].map((far) => under?.some((spot) => Math.hypot(p.x - spot.x, p.y - spot.y) < far));
+          const alpha = hidden || inRing || covered ? 0 : behind ? a * 0.55 : loose ? a * 0.55 : a;
+          const still = calm(p) * (behind ? 0.5 : 1);
           const at = times ? times(flat ?? length) : (flat ?? length);
           for (const side of [-1, 1]) {
-            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || inRing || !still ? 0 : Math.max(0.002, still), closed ? delay + 10 : delay);
+            data.push(p.x, p.y, normal.x * stretch, normal.y * stretch, (r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha, at, side, hidden || inRing || covered || !still ? 0 : Math.max(0.002, still), closed ? delay + 10 : near ? delay + 5 : delay);
           }
           if (i) {
             const n = data.length / 12;
@@ -378,17 +384,18 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       for (const [i, trace] of traces.entries()) {
         const first = indices.length;
         // One trace can start at the ring of another.
-        const holes = [...all.filter((pad) => trace.points.some((p) => isAt(p, pad))), ...(trace.under ?? [])];
+        const holes = all.filter((pad) => trace.points.some((p) => isAt(p, pad)));
         const points = trace.points.flatMap((p, n, path) => {
-          if (!holes.some((pad) => isAt(p, pad))) return [p];
-          const beside = (other?: Point) => (other ? [rim - 0.35, rim + 0.35].map((far) => {
+          const cuts = holes.some((pad) => isAt(p, pad)) ? [rim - 0.35, rim + 0.35] : trace.under?.some((spot) => isAt(p, spot)) ? [half - 0.1, half + 0.1, passage - 2, passage + 2, passage + 4] : undefined;
+          if (!cuts) return [p];
+          const beside = (other?: Point) => (other ? cuts.map((far) => {
             const share = Math.min(0.99, far / Math.hypot(other.x - p.x, other.y - p.y));
             return { x: p.x + (other.x - p.x) * share, y: p.y + (other.y - p.y) * share };
           }) : []);
           return [...beside(path[n - 1]).reverse(), ...beside(path[n + 1])];
         });
         line(points, trace, 0, undefined, holes);
-        for (const pad of rings[i]) line(ring(pad), { ...trace, gap: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => isAt(p, pad)) + 1)));
+        for (const pad of rings[i]) line(ring(pad), { ...trace, gap: undefined, under: undefined }, 0, lengthOf(trace.points.slice(0, trace.points.findIndex((p) => isAt(p, pad)) + 1)));
         ranges.push([first, indices.length - first]);
       }
       const array = gl.createVertexArray()!;
@@ -446,7 +453,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
     rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true, { wide = 1, sharp = 1, moat, cut }: Look = {}) {
       if (strength <= 0) return;
       const across = weight * wide;
-      setLines(offset, moat ? 3 : 0, strength, across * 0.5 + 1 / sharp);
+      setLines(offset, cut ? 4 : moat ? 3 : 0, strength, across * 0.5 + 1 / sharp);
       gl.uniform1f(lines.at("weight"), across);
       gl.uniform1f(lines.at("sharp"), density * sharp);
       if (moat) gl.uniform3f(lines.at("moat"), ...(moat.map((value) => value / 255) as Color));

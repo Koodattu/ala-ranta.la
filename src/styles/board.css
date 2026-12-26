@@ -363,7 +363,7 @@ html:not(.board) :is(.under, .ground) {
   white-space: nowrap;
 }
 
-/* The headings, each on a trace. They can be pointed at all along it. */
+/* The headings, each on a trace. */
 
 .menu {
   margin: 0;
@@ -412,7 +412,16 @@ html:not(.board) :is(.under, .ground) {
   transition-duration: 0s;
 }
 
-/* The link is much wider than its word. */
+/* A pointer has to be at the word. A finger gets the whole row. */
+@media (hover: hover) and (pointer: fine) {
+  .menu a {
+    width: fit-content;
+    margin-right: -20px;
+    padding-right: 20px;
+  }
+}
+
+/* The outline goes around the word instead. */
 .menu a:focus-visible {
   outline: none;
 }
@@ -424,7 +433,7 @@ html:not(.board) :is(.under, .ground) {
 }
 
 .menu-side .menu a {
-  padding: 7px 0;
+  padding-block: 7px;
   color: var(--muted);
   font-size: clamp(1.1rem, 1.5vw, 1.32rem);
   letter-spacing: -0.025em;
@@ -1119,7 +1128,7 @@ html:not(.board) .brink {
   }
 
   .menu-side .menu a {
-    padding: 5px 0;
+    padding-block: 5px;
   }
 
   .menu-side .menu .title {
@@ -1595,7 +1604,7 @@ html:not(.board) .brink {
   }
 
   .menu-side .menu a {
-    padding: min(7px, 1.2svh) 0;
+    padding-block: min(7px, 1.2svh);
     font-size: 1.05rem;
   }
 
@@ -1680,7 +1689,7 @@ html:not(.board) .brink {
   }
 
   .home .menu a {
-    padding: 2px 0;
+    padding-block: 2px;
     font-size: 3.9svh;
   }
 
@@ -1718,7 +1727,7 @@ html:not(.board) .brink {
   }
 
   .home .menu a {
-    padding: 0.4svh 0;
+    padding-block: 0.4svh;
     font-size: 5.6svh;
   }
 
