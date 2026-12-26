@@ -306,6 +306,7 @@ function prepare() {
 
 /** Moves the camera over to the menu, or back from it. */
 function slide(to: number) {
+  if (to && to !== slid) lit = performance.now();
   slid = to;
   const share = to / reach();
   current.element.style.transform = to ? `translateX(${-to}px)` : "";
@@ -408,6 +409,7 @@ let frame = 0;
 let timer = 0;
 let last = 0;
 let nextSent = Infinity;
+/** When the menu last moved. */
 let lit = -Infinity;
 
 // While connected, a line keeps the heat of light that passed this long ago.
@@ -497,6 +499,8 @@ function draw(now: number) {
     if (own && station.behind) rest(station.behind.mesh, { wide: wide * 1.1, sharp: 0.7 });
     // They lie on the board, so there is a bit of shadow below them. Thin enough that lines side by side keep the board between them.
     rest(mesh, { wide: wide * 1.3, sharp: 0.6, moat: [0, 0, 0] }, 0.5, { x: 0.5, y: 1.4 });
+    // The shadow of a ring falls on the board, and not on the lines at it.
+    rest(mesh, { wide, moat: [0, 0, 0], cut: true });
     rest(mesh, { wide });
     const settle = () => own && station.parts && scene!.fill(station.parts, offset, strength * (dark ? 0.6 : 1));
     if (trip || wave) settle();
@@ -633,17 +637,13 @@ function draw(now: number) {
     if (!link.charges.length) links.delete(trace);
   }
 
-  // Where you are stays connected, up to its name, until you leave.
-  const title = current.cell.titles[current.side];
-  const connected = trip && !trip.arrived ? Math.max(0, 1 - trip.at / 300) : Math.min(1, (now - lit) / 500);
-  if (open && !trip?.arrived) {
-    const strength = 0.7 * (trip ? connected : slid / reach());
+  // The menu lights up from where you are while it opens, and cools down after that.
+  if (open && !trip?.arrived && !still.matches) {
+    const strength = 0.7 * (trip ? Math.max(0, 1 - trip.at / 300) : slid / reach());
     const source = trip?.source ?? current;
-    if (joined) scene.pulse(source.mesh!, source.cell!.traces.indexOf(joined), trip?.beside ?? zero, 1e6, 1, strength, { oldest: 420, span: [0, 1e6] });
-    scene.pulse(menu.mesh!, menu.links.indexOf(menu.title), place, 1e6, 1, strength, { oldest: 420, span: [0, 1e6] });
-  } else if (title && connected) {
-    scene.frame(inside?.[trip!.arrived ? 1 : 0]);
-    scene.pulse(current.mesh!, current.cell.traces.indexOf(title), trip?.arrived ? trip.distance : zero, 1e6, 1, 0.55 * connected, { oldest: 420, span: [1, 1e6] });
+    const look = { oldest: 420 + now - lit, span: [0, 1e6] as [number, number] };
+    if (joined) scene.pulse(source.mesh!, source.cell!.traces.indexOf(joined), trip?.beside ?? zero, 1e6, 1, strength, look);
+    scene.pulse(menu.mesh!, menu.links.indexOf(menu.title), place, 1e6, 1, strength, look);
   }
   scene.frame();
 
@@ -673,7 +673,7 @@ function dropTrail() {
   trail = undefined;
 }
 
-const busy = () => Boolean(sliding || trip || wave || trail || sent.length || links.size || performance.now() - lit < 520);
+const busy = () => Boolean(sliding || trip || wave || trail || sent.length || links.size || (slid && performance.now() - lit < coolTime));
 
 function tick(now: number) {
   if (sliding) glide(now);
@@ -930,7 +930,7 @@ function fly(to: Station, animate: boolean) {
       joint: scene.mesh(joint.traces.map((trace) => ({ ...trace, points: trace.points.map(unshift), bundle: 0, delay: 0 })), mixed, share, pitch),
       edges: scene.mesh(joint.sheets.map((points) => ({ points: [...points, points[0]].map(unshift), via: false, bundle: 0, delay: 0 })), (point) => [...blend(from.tone.wire, to.tone.wire, share(point)), 0.55], () => 1, pitch),
       // Only the light in it is drawn, by when it gets where.
-      way: scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap, pads: gap && [0, 0], open }], () => [0, 0, 0, 0], () => 1, pitch, (length) => flight.when(length)),
+      way: scene.mesh([{ points: path, via: false, bundle: 0, delay: 0, gap, pads: gap && [0, 0], open, under: [...(exit.trace.under ?? []), ...(trace.under ?? []).map(shift)] }], () => [0, 0, 0, 0], () => 1, pitch, (length) => flight.when(length)),
       word: gap && { element: named, gap, left: to.words[entry + 1].left + distance.x },
       landed: flight.when(flight.length - lengthOf(inside) + (gap ? 40 : 0)),
       turns: [flight.when(seam - 20), flight.when(seam + 40)],
@@ -1023,7 +1023,6 @@ function ground(station: Station, down: number, ...both: Station[]) {
 /** The current is at a board now: that is the one to use and see. */
 function arrive(to: Station) {
   current = to;
-  lit = performance.now();
   for (const { element } of stations.values()) element.classList.toggle("here", element === to.element);
   if (to === home) flare();
 }

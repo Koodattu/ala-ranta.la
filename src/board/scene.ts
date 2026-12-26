@@ -13,7 +13,7 @@ export type Tone = { spark: Color; ember: Color; wire: Color; ground: Color };
 export type Shape = { at: Point; way: Point; size: [number, number]; round: number; color: Color; opacity: number; soft: number };
 export type Fill = { array: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
 /** How the traces are drawn: how much wider than usual, and how sharp. As a `moat` it is the bare board next to them. */
-export type Look = { wide?: number; sharp?: number; moat?: Color };
+export type Look = { wide?: number; sharp?: number; moat?: Color; /** Takes away what is there instead. */ cut?: boolean };
 
 // Light cools behind its front, at the same rate everywhere. Stops are ages in milliseconds,
 // how far it is from the spark to the ember, how dark it is by then, and how much of it shows.
@@ -378,7 +378,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       for (const [i, trace] of traces.entries()) {
         const first = indices.length;
         // One trace can start at the ring of another.
-        const holes = all.filter((pad) => trace.points.some((p) => isAt(p, pad)));
+        const holes = [...all.filter((pad) => trace.points.some((p) => isAt(p, pad))), ...(trace.under ?? [])];
         const points = trace.points.flatMap((p, n, path) => {
           if (!holes.some((pad) => isAt(p, pad))) return [p];
           const beside = (other?: Point) => (other ? [rim - 0.35, rim + 0.35].map((far) => {
@@ -443,7 +443,7 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
     },
 
     /** The traces themselves, `dim` ahead of a wave that hasn't got there. Not `evenly`, that is by how calm it is where. A `lamp` lights up what is around it. */
-    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true, { wide = 1, sharp = 1, moat }: Look = {}) {
+    rest(mesh: Mesh, offset: Point, strength: number, lamp?: Point, dim = 1, wave?: Wave, elapsed = 0, evenly = true, { wide = 1, sharp = 1, moat, cut }: Look = {}) {
       if (strength <= 0) return;
       const across = weight * wide;
       setLines(offset, moat ? 3 : 0, strength, across * 0.5 + 1 / sharp);
@@ -454,7 +454,8 @@ export function createScene(canvas: HTMLCanvasElement, background: [number, numb
       gl.uniform1f(lines.at("evenly"), Number(evenly));
       gl.uniform3f(lines.at("lamp"), lamp?.x ?? 0, lamp?.y ?? 0, lamp ? 3.2 : 0);
       if (wave) setWave(wave, elapsed);
-      even();
+      if (cut) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      else even();
       drawAll(mesh);
       light();
       gl.uniform1f(lines.at("weight"), weight);

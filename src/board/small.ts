@@ -1,7 +1,7 @@
 // Where the traces run on a small screen. There the name of a board is above what is on it, and
 // the headings are on a board of their own. Each line still has its own way.
 import { Grid } from "./router";
-import { aside, backward, center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
+import { backward, center, dress, padsOf, pass, past, turned, wire, type Board, type Box, type Cell, type Gap, type Point, type Trace } from "./routes";
 
 /** The distance between lines next to each other. */
 const step = 8;
@@ -86,9 +86,7 @@ export function routeSmall(board: Board): Cell {
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
   // Next to a long text there is no room for any others.
   const filled = height > view ? { ...board, solids: [{ left: 0, top: 0, right: width, bottom: height }] } : board;
-  // What is below the name is in the way of that on the other side.
-  const outside = board.back === undefined ? {} : { top: Math.min(beyond, aside([title, links[board.back].box])) };
-  return { ...dress(filled, grid, { traces, lanes, exits }, name, rail, true, 6, outside), over };
+  return { ...dress(filled, grid, { traces, lanes, exits }, name, rail, true, 6), over };
 }
 
 /** The board with all the headings, to the right of the one that they are opened from. */

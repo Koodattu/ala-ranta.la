@@ -27,6 +27,8 @@ export type Trace = {
   starts?: boolean;
   /** Leads to nothing on the board. */
   loose?: boolean;
+  /** The points of it where it passes behind another line. */
+  under?: Point[];
 };
 export type Cell = {
   traces: Trace[];
@@ -454,31 +456,43 @@ export const center = ({ left, top, right, bottom }: Box) => ({ x: (left + right
 export const turned = (way: Point[], x: number, toward: -1 | 1, height: number, cut: number) =>
   [way[0], ...wire([way[1], { x, y: way[1].y }, { x, y: toward < 0 ? -past : height + past }], cut)];
 
-/** Through the heading that leads back to where a board was opened from. It goes out next to the line of the name. */
+/** Through the heading that leads back to where a board was opened from. Left of `x`, past the lines of the other headings, it goes on next to the line of the name. */
 export const backward = ({ gap: { left, y }, way }: ReturnType<typeof pass>, x: number, level: number) => {
-  const turn = Math.min(left - 6, x + (level - y) / 2);
-  return [...way, { x: turn, y }, { x: turn - level + y, y: level }, { x: -past, y: level }];
+  const turn = Math.min(left - 6, x);
+  const down = turn - (level - y);
+  if (down > 0) return [...way, { x: turn, y }, { x: down, y: level }, { x: -past, y: level }];
+  // Without room for a slope it goes straight down, or straight out.
+  return [...way, ...(turn > 12 ? wire([way[1], { x: turn, y }, { x: turn, y: level }, { x: -past, y: level }], 10).slice(1) : [{ x: -past, y }])];
 };
 
-/** Where the way back is on the left of the headings, the others go up or down on the right of all these words. */
-export const aside = (words: Box[]) => Math.max(...words.map((word) => pass(word).gap.right)) + 14;
-/** Through a word from the left of it, and up or down next to it. */
-const outward = ({ gap: { left, right, y }, way }: ReturnType<typeof pass>, x: number, toward: -1 | 1, height: number, cut: number): Pick<Trace, "points" | "gap" | "pads" | "open"> =>
-  ({ points: turned([way[1], way[0]], x, toward, height, cut), gap: { left: left - 20, right, y }, pads: [0, right - left], open: true });
+/** Lets a line that goes up or down pass behind a level one, where they cross. */
+function duck(trace: Trace, over: Point[]) {
+  trace.points = trace.points.flatMap((b, i, all) => {
+    const a = all[i - 1];
+    if (!a || a.x !== b.x) return [b];
+    const spots = over.flatMap((d, n): Point[] => {
+      const c = over[n - 1];
+      return c && c.y === d.y && (c.x - a.x) * (d.x - a.x) < 0 && (a.y - c.y) * (b.y - c.y) < 0 ? [{ x: a.x, y: c.y }] : [];
+    });
+    if (spots.length) trace.under = [...(trace.under ?? []), ...spots];
+    return [...spots, b];
+  });
+}
 
 /** Adds the lines through the name, and those that fill the rest of the board. */
-export function dress({ width, height, view, plan, solids, back, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number, beside: Partial<Record<Side, number>> = {}): Cell {
+export function dress({ width, height, view, plan, solids, back, wire: [r, g, b] }: Board, grid: Grid, { traces, lanes, exits }: Pick<Cell, "traces" | "lanes" | "exits">, name: ReturnType<typeof pass>, rail: number, linked: boolean, cut: number): Cell {
   const { right, left, y } = name.gap;
   let bundle = traces.length;
   const titles: Cell["titles"] = {};
   const names = (["top", "bottom", ...(back === undefined ? [] : ["left"])] as Side[]).map((side): Trace => {
-    const x = beside[side];
-    if (x !== undefined) return (titles[side] = { ...outward(name, x, side === "top" ? -1 : 1, height, cut), via: false, bundle: bundle++, delay: 0 });
     const points = side === "left" ? [...name.way, { x: -past, y }] : turned(name.way, rail, side === "top" ? -1 : 1, height, cut);
     return (titles[side] = linked
       ? { points, via: false, bundle: bundle++, delay: 0, gap: name.gap, pads: padsOf(points, name.gap) }
       : { points, via: false, bundle: bundle++, delay: 0, gap: { ...name.gap, right: right + 20 }, pads: [0, right - left], open: true });
   });
+  // From all the headings lines go out on the left. The one that leads back is in the way of those that go up.
+  const over = back === undefined ? undefined : lanes[back];
+  if (over) for (const trace of [...lanes, ...names]) if (trace && trace !== over) duck(trace, over.points);
   // The others keep off all of that.
   for (const solid of solids) grid.block(solid, 40);
   for (const { points } of [...traces, ...names]) grid.occupy(points, 1, 4);
@@ -535,20 +549,15 @@ export function routeBoard(board: Board): Cell {
   const words = links.filter(({ kind }) => kind === "word").map(({ box }) => pass(box));
   // On the same lanes on every board, however large its name is.
   const beside = title.left - Math.min(widest, title.left / 2) - 20;
-  const turns = ways.map((way, i) => ways.filter((other, n) => other === way && (way < 0 ? n < i : n > i)).length);
+  const turns = ways.map((way, i) => ways.filter((other, n) => other === way && n !== back && (way < 0 ? n < i : n > i)).length);
   const apart = clamp((beside - 14) / (Math.max(0, ...turns) + 1), 0, size * 1.6);
   const shared = apart < 6;
   const rail = shared ? Math.max(20, beside - 34) : beside - (Math.max(...turns) + 1) * apart;
   const cut = Math.min(16, (beside + 20 - rail) * 0.6);
-  // The furthest one from the name turns first, and that of the name after all of them.
-  const columns = ([-1, 1] as const).map((toward) => {
-    const others = ways.flatMap((way, i) => (way === toward && i !== back ? [i] : [])).sort((a, b) => (b - a) * toward);
-    const first = aside([title, ...links.filter((_, i) => ways[i] === toward).map(({ box }) => box)]);
-    return new Map([...others, -1].map((i, n) => [i, first + n * Math.min(size * 1.6, 12)]));
+  const lanes: Cell["lanes"] = words.map(({ gap, way }, i) => {
+    const points = i === back ? backward({ gap, way }, rail - size * 1.6, name.gap.y - size * 1.6) : turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut);
+    return add(points, { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true });
   });
-  const outside = back === undefined ? undefined : { top: columns[0].get(-1)!, bottom: columns[1].get(-1)! };
-  const lanes: Cell["lanes"] = words.map(({ gap, way }, i) => outside && i !== back ? add([], outward({ gap, way }, columns[ways[i] < 0 ? 0 : 1].get(i)!, ways[i], height, 10)) :
-    add(i === back ? backward({ gap, way }, shared ? rail : beside - turns[i] * apart, name.gap.y - size * 1.6) : turned(way, shared ? rail : beside - turns[i] * apart, ways[i], height, cut), { gap: { ...gap, right: gap.right + 20 }, pads: [0, gap.right - gap.left], open: true }));
 
   // Only the name of the board goes on to what is there, if that can be pointed at.
   const { right, y } = name.gap;
@@ -561,20 +570,19 @@ export function routeBoard(board: Board): Cell {
   const below = ({ left, right, bottom }: Box): Port => ({ x: left + Math.min(26, (right - left) / 2), y: bottom, way: north });
   const plain = (points: Point[]) => points.map(({ x, y }) => ({ x, y }));
   /** Lines fan out from the name side by side, and all end in a level run. Where that gets too steep each turns up or down in a column of its own, and with even less room they share one. */
-  const from = outside ? Math.max(outside.top, outside.bottom) + 4 : right;
   const fan = (ports: Port[]) => ports.map((port): Point[] => {
-    const room = port.x - from;
+    const room = port.x - right;
     const last = port.x - clamp(room * 0.28, 16, 90);
     const rise = port.y - y;
     // The outermost ones above and below start right at the name.
-    const slopeOf = (toward: number) => Math.max(1, Math.max(...ports.map((other) => (other.y - y) * toward)) / (last - from - 12));
+    const slopeOf = (toward: number) => Math.max(1, Math.max(...ports.map((other) => (other.y - y) * toward)) / (last - right - 12));
     const slope = slopeOf(Math.sign(rise));
     if (Math.abs(rise) < 1) return plain([start, port]);
-    if (last - from < 24 || Math.max(slopeOf(1), slopeOf(-1)) > 1.9) {
+    if (last - right < 24 || Math.max(slopeOf(1), slopeOf(-1)) > 1.9) {
       // The furthest one up turns first, and those that go down after all of them.
       const order = ports.filter((other) => Math.abs(other.y - y) >= 1).sort((a, b) => Number(a.y > y) - Number(b.y > y) || Math.abs(b.y - y) - Math.abs(a.y - y));
       const step = Math.min(size * 1.6, (room - 44) / (order.length - 1 || 1));
-      const x = from + room / 2 + (step < 9 ? 0 : (order.indexOf(port) - (order.length - 1) / 2) * step);
+      const x = right + room / 2 + (step < 9 ? 0 : (order.indexOf(port) - (order.length - 1) / 2) * step);
       return plain(wire([start, { x, y }, { x, y: port.y }, port], 12));
     }
     return plain([start, { x: last - Math.abs(rise) / slope, y }, { x: last, y: port.y }, port]);
@@ -658,7 +666,7 @@ export function routeBoard(board: Board): Cell {
 
   for (const trace of traces) if (trace.points[0].x === right && trace.points[0].y === y) trace.starts = true;
 
-  return dress(board, grid, { traces, lanes, exits }, name, rail, linked, cut, outside);
+  return dress(board, grid, { traces, lanes, exits }, name, rail, linked, cut);
 }
 
 /* ---------- Doors ---------- */
