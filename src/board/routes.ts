@@ -569,29 +569,30 @@ export function routeBoard(board: Board): Cell {
   const facing = (box: Box, text = false): Port => ({ x: box.left - (text ? 15 : 0), y: center(box).y, way: east });
   const below = ({ left, right, bottom }: Box): Port => ({ x: left + Math.min(26, (right - left) / 2), y: bottom, way: north });
   const plain = (points: Point[]) => points.map(({ x, y }) => ({ x, y }));
-  /** Lines fan out from the name side by side, and all end in a level run. Where that gets too steep each turns up or down in a column of its own, and with even less room they share one. */
-  const fan = (ports: Port[]) => ports.map((port): Point[] => {
-    const room = port.x - right;
-    const last = port.x - clamp(room * 0.28, 16, 90);
-    const rise = port.y - y;
-    // The outermost ones above and below start right at the name.
-    const slopeOf = (toward: number) => Math.max(1, Math.max(...ports.map((other) => (other.y - y) * toward)) / (last - right - 12));
-    const slope = slopeOf(Math.sign(rise));
-    if (Math.abs(rise) < 1) return plain([start, port]);
-    if (last - right < 24 || Math.max(slopeOf(1), slopeOf(-1)) > 1.9) {
-      // The furthest one up turns first, and those that go down after all of them.
-      const order = ports.filter((other) => Math.abs(other.y - y) >= 1).sort((a, b) => Number(a.y > y) - Number(b.y > y) || Math.abs(b.y - y) - Math.abs(a.y - y));
-      const step = Math.min(size * 1.6, (room - 44) / (order.length - 1 || 1));
-      const x = right + room / 2 + (step < 9 ? 0 : (order.indexOf(port) - (order.length - 1) / 2) * step);
-      return plain(wire([start, { x, y }, { x, y: port.y }, port], 12));
-    }
-    return plain([start, { x: last - Math.abs(rise) / slope, y }, { x: last, y: port.y }, port]);
+  /** Each line goes straight from the name to the height of where it ends, and from halfway to the first one on it is level. */
+  const first = Math.min(...links.slice(words.length).map(({ box, mark }) => (mark ?? box).left));
+  const knee = Math.min(first - 24, Math.max((right + first) / 2, ...links.slice(0, words.length).map(({ box }) => box.right + 14)));
+  /** Only next to a longer heading they first go past that, all those on the same side together. */
+  const fan = (levels: number[]) => levels.map((level): Point[] => {
+    if (Math.abs(level - y) < 1) return plain([start]);
+    const past = levels.flatMap((other) => (other - y) * (level - y) <= 0 ? [] : links.slice(0, words.length).map(({ box }) => {
+      const share = ((level < y ? box.bottom + 8 : box.top - 8) - y) / (other - y);
+      return share > 0 && share < 1 ? Math.min(knee, (box.right + 14 - knee * share) / (1 - share)) : right;
+    }));
+    const from = Math.max(right, ...past);
+    return [...plain([start]), ...(from > right ? [{ x: from, y }] : []), { x: knee, y: level }];
   });
+  /** The same for one that has to go around something: straight to its first level run, unless it is already past the edge of it by then. */
+  const direct = (points: Point[]) => {
+    const n = points.findIndex((p, i) => p.y !== y && points[i + 1]?.y === p.y);
+    return n > 0 && points[n - 1].x < first && points[n + 1].x > knee ? [...fan([points[n].y])[0], ...points.slice(n + 1)] : points;
+  };
 
   if (monitor && dock) {
     // The name feeds the display. Every part has its own line straight up to the bottom of it, and out on the right.
     const feed = facing(monitor);
-    add(fan([{ ...feed, y: clamp(y, monitor.top + 30, monitor.bottom - 30) }])[0]);
+    const level = clamp(y, monitor.top + 30, monitor.bottom - 30);
+    add([...fan([level])[0], { x: feed.x, y: level }]);
     const out = center(monitor).y;
     const exit = [{ x: monitor.right + 8, y: out }, { x: far, y: out }];
     grid.occupy(exit, net + 2);
@@ -607,9 +608,12 @@ export function routeBoard(board: Board): Cell {
   const passing = near.filter((i) => !monitor && (links[i].kind === "way" || links[i].opens));
   const ports = passing.map((i): Port => {
     const { box, kind, mark } = links[i];
-    return kind === "way" ? { x: pass(box).gap.left, y: center(box).y, way: east } : facing(mark ?? box, !mark);
+    if (kind === "way") return { x: pass(box).gap.left, y: center(box).y, way: east };
+    const port = facing(mark ?? box, !mark);
+    // Straight into a part that is next to the name.
+    return mark && y > mark.top + 18 && y < mark.bottom - 18 ? { ...port, y } : port;
   });
-  const ends = fan(ports);
+  const ends = fan(ports.map((port) => port.y)).map((points, n) => [...points, ...plain([ports[n]])]);
   /** Buttons and titles in a row are on one line, one after the other. */
   const follows = (i: number) => {
     const [before, { box, kind }] = [links[i - 1], links[i]];
@@ -646,8 +650,8 @@ export function routeBoard(board: Board): Cell {
       grid.occupy(points, net);
     } else {
       const isClear = kind !== "text" && !solids.some((solid) => solid.right < box.left && solid.left > right && solid.top < center(box).y && solid.bottom > center(box).y);
-      const points = isClear ? fan([facing(box)])[0] : grid.route(start, kind === "text" ? [facing(box, true)] : [facing(box), below(box)], net);
-      if (points) lanes[i] = add(branched(points, traces.filter((trace) => isAt(trace.points[0], start)).map((trace) => trace.points)), { via: kind === "text" });
+      const points = isClear ? [...fan([center(box).y])[0], ...plain([facing(box)])] : grid.route(start, kind === "text" ? [facing(box, true)] : [facing(box), below(box)], net);
+      if (points) lanes[i] = add(branched(direct(points), traces.filter((trace) => isAt(trace.points[0], start)).map((trace) => trace.points)), { via: kind === "text" });
     }
   }
   links.forEach(({ box, kind }, i) => {
