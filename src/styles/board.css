@@ -248,6 +248,7 @@
 
 /* The board itself. */
 .ground {
+  --beyond: 60vmax;
   position: fixed;
   top: 0;
   left: 0;
@@ -260,7 +261,6 @@
 
 /* It goes on outside of the screen, as far as a board is seen on a trip. Next to it is the menu. */
 .ground::before {
-  --beyond: 60vmax;
   content: "";
   position: absolute;
   inset: calc(var(--beyond) * -1);
@@ -269,7 +269,7 @@
 }
 
 .ground[data-tone="home"]::before {
-  background: url("/assets/grain.png") 0 0 / 256px, radial-gradient(ellipse var(--size, 60vw 50vh) at var(--at, 70vw 50vh), var(--field), #092455 48%, transparent) var(--bg);
+  background: url("/assets/grain.png") 0 0 / 256px, radial-gradient(ellipse var(--size, 60vw 50vh) at var(--at, calc(var(--beyond) + 70vw) calc(var(--beyond) + 50vh)), var(--field), #092455 48%, transparent) var(--bg);
 }
 
 .ground:is(.on, .cut) {
@@ -284,9 +284,10 @@ html:not(.board) :is(.under, .ground) {
   display: none;
 }
 
-/* During the entrance the light is in front of the page, behind the portraits and the text. */
+/* During the entrance the light is in front of the page, behind the portraits and the text. A layer of its own would keep those inside the page. */
 .powering .place.here {
   z-index: auto;
+  will-change: auto;
 }
 
 .powering .under {
