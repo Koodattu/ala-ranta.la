@@ -131,8 +131,9 @@
   overscroll-behavior: none;
 }
 
+/* Not by its visibility: the board that you are at sets its own. */
 :is(.booting, .waiting) body {
-  visibility: hidden;
+  opacity: 0;
 }
 
 /* The board moves under the header, and fades out there. */
